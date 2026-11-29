@@ -491,12 +491,20 @@ impl QuestStore {
     }
 }
 
+use std::sync::{Arc, Mutex};
+
 pub struct QuestsPlugin {
-    pub store: QuestStore,
+    pub store: Arc<Mutex<QuestStore>>,
 }
 
 impl QuestsPlugin {
     pub fn new(store: QuestStore) -> Self {
+        Self {
+            store: Arc::new(Mutex::new(store)),
+        }
+    }
+
+    pub fn from_shared(store: Arc<Mutex<QuestStore>>) -> Self {
         Self { store }
     }
 }
@@ -513,12 +521,20 @@ impl Plugin for QuestsPlugin {
                 description: "View and manage active quests and journal.",
                 usage: "/quests [journal|accept <id>|turnin <id>]",
             },
-            Box::new(QuestsCommandHandler),
+            Box::new(QuestsCommandHandler::new(Arc::clone(&self.store))),
         );
     }
 }
 
-pub struct QuestsCommandHandler;
+pub struct QuestsCommandHandler {
+    store: Arc<Mutex<QuestStore>>,
+}
+
+impl QuestsCommandHandler {
+    pub fn new(store: Arc<Mutex<QuestStore>>) -> Self {
+        Self { store }
+    }
+}
 
 impl CommandHandler for QuestsCommandHandler {
     fn on_command(
@@ -527,9 +543,18 @@ impl CommandHandler for QuestsCommandHandler {
         context: &PluginContext<'_>,
     ) -> CommandResult {
         if invocation.arguments.is_empty() || invocation.arguments[0] == "journal" {
-            context
-                .players()
-                .send_message(invocation.player, "Opened Quest Journal");
+            let store = self.store.lock().unwrap();
+            let book = store.render_journal(invocation.player);
+            context.players().send_message(
+                invocation.player,
+                &format!("[{}] by {}", book.title, book.author),
+            );
+            for (idx, page) in book.pages.iter().enumerate() {
+                context.players().send_message(
+                    invocation.player,
+                    &format!("--- Page {} ---\n{}", idx + 1, page.trim()),
+                );
+            }
             return CommandResult::Handled;
         }
 
@@ -541,11 +566,39 @@ impl CommandHandler for QuestsCommandHandler {
                         .send_message(invocation.player, "Usage: /quests accept <id>");
                     return CommandResult::Failed("missing quest id");
                 }
-                context.players().send_message(
-                    invocation.player,
-                    &format!("Accepted quest: {}", invocation.arguments[1]),
-                );
-                CommandResult::Handled
+                let quest_id = invocation.arguments[1];
+                let mut store = self.store.lock().unwrap();
+                match store.accept_quest(invocation.player, quest_id) {
+                    Ok(()) => {
+                        context.players().send_message(
+                            invocation.player,
+                            &format!("Quest accepted: {quest_id}"),
+                        );
+                        CommandResult::Handled
+                    }
+                    Err(QuestError::NotFound) => {
+                        context.players().send_message(
+                            invocation.player,
+                            &format!("Quest not found: {quest_id}"),
+                        );
+                        CommandResult::Failed("quest not found")
+                    }
+                    Err(QuestError::AlreadyActive) => {
+                        context.players().send_message(
+                            invocation.player,
+                            &format!("Quest already active: {quest_id}"),
+                        );
+                        CommandResult::Failed("quest already active")
+                    }
+                    Err(QuestError::AlreadyCompleted) => {
+                        context.players().send_message(
+                            invocation.player,
+                            &format!("Quest already completed: {quest_id}"),
+                        );
+                        CommandResult::Failed("quest already completed")
+                    }
+                    Err(QuestError::NotComplete) => CommandResult::Failed("not complete"),
+                }
             }
             "turnin" => {
                 if invocation.arguments.len() < 2 {
@@ -554,11 +607,39 @@ impl CommandHandler for QuestsCommandHandler {
                         .send_message(invocation.player, "Usage: /quests turnin <id>");
                     return CommandResult::Failed("missing quest id");
                 }
-                context.players().send_message(
-                    invocation.player,
-                    &format!("Turned in quest: {}", invocation.arguments[1]),
-                );
-                CommandResult::Handled
+                let quest_id = invocation.arguments[1];
+                let mut store = self.store.lock().unwrap();
+                match store.turn_in(invocation.player, quest_id) {
+                    Ok(xp) => {
+                        context.players().send_message(
+                            invocation.player,
+                            &format!("Quest turned in! Received {xp} XP."),
+                        );
+                        CommandResult::Handled
+                    }
+                    Err(QuestError::NotFound) => {
+                        context.players().send_message(
+                            invocation.player,
+                            &format!("Quest not found: {quest_id}"),
+                        );
+                        CommandResult::Failed("quest not found")
+                    }
+                    Err(QuestError::NotComplete) => {
+                        context.players().send_message(
+                            invocation.player,
+                            &format!("Objectives not complete for quest: {quest_id}"),
+                        );
+                        CommandResult::Failed("objectives not complete")
+                    }
+                    Err(QuestError::AlreadyCompleted) => {
+                        context.players().send_message(
+                            invocation.player,
+                            &format!("Quest already completed: {quest_id}"),
+                        );
+                        CommandResult::Failed("quest already completed")
+                    }
+                    Err(QuestError::AlreadyActive) => CommandResult::Failed("already active"),
+                }
             }
             _ => CommandResult::Unknown,
         }
