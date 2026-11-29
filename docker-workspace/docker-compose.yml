@@ -25,7 +25,7 @@ services:
     ports:
       - "25565:25565"
     volumes:
-      - ./world:/pumpkin
+      - talus-world:/pumpkin
       - ./entrypoint.sh:/entrypoint.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "nc -z 127.0.0.1 25565 || exit 1"]
@@ -38,7 +38,7 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
-    user: "10001:10001"
+    user: "2613:2613"
     security_opt:
       - no-new-privileges:true
     cap_drop:
@@ -49,3 +49,6 @@ services:
     restart: unless-stopped
     stdin_open: true
     tty: true
+
+volumes:
+  talus-world:
