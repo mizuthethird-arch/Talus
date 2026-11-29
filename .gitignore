@@ -1,0 +1,15 @@
+# --- Docker workspace --------------------------------------------------
+# Every install, container volume and runtime data lives here; never commit it.
+docker-workspace/
+
+# --- Server runtime ----------------------------------------------------
+logs/
+*.log
+*.pid
+
+# --- OS / editor noise -------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/

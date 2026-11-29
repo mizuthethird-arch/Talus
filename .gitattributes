@@ -1,0 +1,11 @@
+# Normalize line endings in the repo; check out LF everywhere (containers are Linux).
+* text=auto eol=lf
+
+# Binary artifacts (jars, plugins, mods, assets)
+*.jar binary
+*.zip binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
