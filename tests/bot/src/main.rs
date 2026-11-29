@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::env;
 use std::io::{self, Read, Write};
 use std::net::TcpStream;
@@ -13,8 +14,8 @@ use pumpkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
 use pumpkin_protocol::java::client::config::{CConfigDisconnect, CFinishConfig, CKnownPacks};
 use pumpkin_protocol::java::client::login::{CLoginDisconnect, CLoginSuccess, CSetCompression};
 use pumpkin_protocol::java::client::play::{
-    CBlockUpdate, CKeepAlive as CPlayKeepAlive, CLogin as CJoinGame, CPlayDisconnect,
-    CPlayerPosition,
+    CBlockUpdate, CChunkData, CKeepAlive as CPlayKeepAlive, CLogin as CJoinGame,
+    CMultiBlockUpdate, CPlayDisconnect, CPlayerPosition,
 };
 use pumpkin_protocol::java::packet_encoder::serialize_packet;
 use pumpkin_protocol::java::server::config::{
@@ -110,13 +111,13 @@ impl Bot {
         Ok((packet_id, slice.to_vec()))
     }
 
-    fn pump(&mut self, duration: Duration, updates: &mut Vec<(BlockPos, i32)>) -> io::Result<()> {
+    fn pump(&mut self, duration: Duration, updates: &mut Vec<(BlockPos, i32)>, blocks: &mut HashMap<(i32, i32, i32), i32>) -> io::Result<()> {
         self.stream
             .set_read_timeout(Some(Duration::from_millis(100)))?;
         let deadline = Instant::now() + duration;
         while Instant::now() < deadline {
             match self.recv() {
-                Ok((id, payload)) => handle_play_packet(self, id, &payload, updates)?,
+                Ok((id, payload)) => handle_play_packet(self, id, &payload, updates, blocks)?,
                 Err(error)
                     if error.kind() == io::ErrorKind::WouldBlock
                         || error.kind() == io::ErrorKind::TimedOut => {}
@@ -133,6 +134,7 @@ fn handle_play_packet(
     id: i32,
     payload: &[u8],
     updates: &mut Vec<(BlockPos, i32)>,
+    blocks: &mut HashMap<(i32, i32, i32), i32>,
 ) -> io::Result<()> {
     if id == CPlayKeepAlive::to_id(VERSION) {
         let mut slice = payload;
@@ -145,6 +147,16 @@ fn handle_play_packet(
         let location = read_block_pos(&mut slice)?;
         let state_id = read_varint_slice(&mut slice)?;
         updates.push((location, state_id));
+        set_block(blocks, location.0.x, location.0.y, location.0.z, state_id);
+    } else if id == CMultiBlockUpdate::to_id(VERSION) {
+        let mut slice = payload;
+        let multi = CMultiBlockUpdate::read(&mut slice, &VERSION).map_err(io::Error::other)?;
+        for (pos, state_id) in multi.updates {
+            updates.push((pos, i32::from(state_id.as_u16())));
+            set_block(blocks, pos.0.x, pos.0.y, pos.0.z, i32::from(state_id.as_u16()));
+        }
+    } else if id == CChunkData::to_id(VERSION) {
+        parse_chunk_data(payload, blocks)?;
     } else if id == CPlayDisconnect::to_id(VERSION) {
         return Err(io::Error::other(format!(
             "server disconnected the bot in play: {}",
@@ -188,6 +200,7 @@ fn run(host: &str, port: u16) -> Result<(), String> {
     let mut spawn_position: Option<Vector3<f64>> = None;
     let mut sent_actions = false;
     let mut updates: Vec<(BlockPos, i32)> = Vec::new();
+    let mut blocks: HashMap<(i32, i32, i32), i32> = HashMap::new();
 
     let deadline = Instant::now() + Duration::from_secs(120);
     let mut phase = "login";
@@ -268,14 +281,14 @@ fn run(host: &str, port: u16) -> Result<(), String> {
                 spawn_position = Some(packet.position);
             }
         } else {
-            handle_play_packet(&mut bot, id, &payload, &mut updates)
+            handle_play_packet(&mut bot, id, &payload, &mut updates, &mut blocks)
                 .map_err(|error| format!("play: {error}"))?;
         }
 
         if let Some(spawn) = spawn_position {
             if !sent_actions {
                 sent_actions = true;
-                perform_actions(&mut bot, spawn, position, yaw, pitch, &mut updates)?;
+                perform_actions(&mut bot, spawn, position, yaw, pitch, &mut updates, &mut blocks)?;
                 break;
             }
         }
@@ -293,11 +306,12 @@ fn run(host: &str, port: u16) -> Result<(), String> {
 
 fn perform_actions(
     bot: &mut Bot,
-    spawn: Vector3<f64>,
+    _spawn: Vector3<f64>,
     mut position: Vector3<f64>,
     yaw: f32,
     pitch: f32,
     updates: &mut Vec<(BlockPos, i32)>,
+    blocks: &mut HashMap<(i32, i32, i32), i32>,
 ) -> Result<(), String> {
     for _ in 0..5 {
         position = Vector3::new(position.x + 1.0, position.y, position.z);
@@ -308,27 +322,29 @@ fn perform_actions(
             collision: ON_GROUND,
         })
         .map_err(|error| format!("walk failed: {error}"))?;
-        bot.pump(Duration::from_millis(60), updates)
+        bot.pump(Duration::from_millis(60), updates, blocks)
             .map_err(|error| format!("walk pump failed: {error}"))?;
     }
 
-    let base = BlockPos::new(
-        spawn.x.floor() as i32 + 2,
-        spawn.y.floor() as i32 - 1,
-        spawn.z.floor() as i32,
-    );
+    let target = pick_solid_target(blocks, position).ok_or_else(|| {
+        format!(
+            "no solid block above a solid block found in {} observed blocks",
+            blocks.len()
+        )
+    })?;
+    let below = BlockPos::new(target.0.x, target.0.y - 1, target.0.z);
     let mut sequence = 0;
     for status in [0, 2] {
         bot.send(&SPlayerAction {
             status: VarInt(status),
-            position: base,
+            position: target,
             face: 1,
             sequence: VarInt(sequence),
         })
         .map_err(|error| format!("break failed: {error}"))?;
         sequence += 1;
     }
-    bot.pump(Duration::from_millis(400), updates)
+    bot.pump(Duration::from_millis(400), updates, blocks)
         .map_err(|error| format!("break pump failed: {error}"))?;
 
     let stone = Item::from_registry_key("minecraft:stone")
@@ -340,14 +356,9 @@ fn perform_actions(
     .map_err(|error| format!("creative slot failed: {error}"))?;
     bot.send(&SSetHeldItem { slot: 0 })
         .map_err(|error| format!("held item failed: {error}"))?;
-    let feet = BlockPos::new(
-        position.x.floor() as i32,
-        position.y.floor() as i32,
-        position.z.floor() as i32,
-    );
     bot.send(&SUseItemOn {
         hand: VarInt(0),
-        position: BlockPos::new(feet.0.x, feet.0.y - 1, feet.0.z),
+        position: below,
         face: VarInt(1),
         cursor_pos: Vector3::new(0.5, 1.0, 0.5),
         inside_block: false,
@@ -357,9 +368,9 @@ fn perform_actions(
     .map_err(|error| format!("place failed: {error}"))?;
     let place_deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < place_deadline
-        && !updates.iter().any(|(pos, state)| *pos == feet && *state != 0)
+        && !updates.iter().any(|(pos, state)| *pos == target && *state != 0)
     {
-        bot.pump(Duration::from_millis(100), updates)
+        bot.pump(Duration::from_millis(100), updates, blocks)
             .map_err(|error| format!("place pump failed: {error}"))?;
     }
 
@@ -373,19 +384,19 @@ fn perform_actions(
         checksum: 0,
     })
     .map_err(|error| format!("chat failed: {error}"))?;
-    bot.pump(Duration::from_millis(300), updates)
+    bot.pump(Duration::from_millis(300), updates, blocks)
         .map_err(|error| format!("chat pump failed: {error}"))?;
 
-    let broke = updates.iter().any(|(pos, state)| *pos == base && *state == 0);
+    let broke = updates.iter().any(|(pos, state)| *pos == target && *state == 0);
     let placed = updates
         .iter()
-        .any(|(pos, state)| *pos == feet && *state != 0);
+        .any(|(pos, state)| *pos == target && *state != 0);
     if !broke {
-        return Err(format!("no air block update observed for the broken block at {base:?}"));
+        return Err(format!("no air block update observed for the broken block at {target:?}"));
     }
     if !placed {
         return Err(format!(
-            "no block update observed for the placed block at {feet:?}; updates={updates:?}"
+            "no block update observed for the placed block at {target:?}; updates={updates:?}"
         ));
     }
     Ok(())
@@ -498,4 +509,155 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+
+fn set_block(blocks: &mut HashMap<(i32, i32, i32), i32>, x: i32, y: i32, z: i32, state_id: i32) {
+    if state_id == 0 {
+        blocks.remove(&(x, y, z));
+    } else {
+        blocks.insert((x, y, z), state_id);
+    }
+}
+
+fn pick_solid_target(
+    blocks: &HashMap<(i32, i32, i32), i32>,
+    player_pos: Vector3<f64>,
+) -> Option<BlockPos> {
+    let mut best: Option<((i32, i32, i32), f64)> = None;
+    for (&(x, y, z), &state) in blocks.iter() {
+        if state == 0 {
+            continue;
+        }
+        if !blocks.get(&(x, y - 1, z)).is_some_and(|&b| b != 0) {
+            continue;
+        }
+        let dist = (x as f64 - player_pos.x).powi(2)
+            + (y as f64 - player_pos.y).powi(2)
+            + (z as f64 - player_pos.z).powi(2);
+        if best.map_or(true, |(_, bd)| dist < bd) {
+            best = Some(((x, y, z), dist));
+        }
+    }
+    best.map(|((x, y, z), _)| BlockPos::new(x, y, z))
+}
+
+fn read_u8_slice(slice: &mut &[u8]) -> io::Result<u8> {
+    if slice.is_empty() {
+        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "eof reading u8"));
+    }
+    let val = slice[0];
+    *slice = &slice[1..];
+    Ok(val)
+}
+
+fn read_i32_be_slice(slice: &mut &[u8]) -> io::Result<i32> {
+    if slice.len() < 4 {
+        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "eof reading i32"));
+    }
+    let val = i32::from_be_bytes([slice[0], slice[1], slice[2], slice[3]]);
+    *slice = &slice[4..];
+    Ok(val)
+}
+
+fn read_u64_be_slice(slice: &mut &[u8]) -> io::Result<u64> {
+    if slice.len() < 8 {
+        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "eof reading u64"));
+    }
+    let val = u64::from_be_bytes([
+        slice[0], slice[1], slice[2], slice[3], slice[4], slice[5], slice[6], slice[7],
+    ]);
+    *slice = &slice[8..];
+    Ok(val)
+}
+
+fn skip_bytes_slice(slice: &mut &[u8], len: usize) -> io::Result<()> {
+    if slice.len() < len {
+        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "eof skipping bytes"));
+    }
+    *slice = &slice[len..];
+    Ok(())
+}
+
+fn read_paletted_container(
+    slice: &mut &[u8],
+    entry_count: usize,
+    max_indirect_bits: u8,
+) -> io::Result<Vec<i32>> {
+    let bits = read_u8_slice(slice)?;
+    if bits == 0 {
+        let value = read_varint_slice(slice)?;
+        return Ok(vec![value; entry_count]);
+    }
+    let palette = if bits <= max_indirect_bits {
+        let palette_len = read_varint_slice(slice)?.max(0) as usize;
+        let mut pal = Vec::with_capacity(palette_len);
+        for _ in 0..palette_len {
+            pal.push(read_varint_slice(slice)?);
+        }
+        Some(pal)
+    } else {
+        None
+    };
+
+    let entries_per_long = 64 / (bits as usize);
+    let long_count = entry_count.div_ceil(entries_per_long);
+    let mut longs = Vec::with_capacity(long_count);
+    for _ in 0..long_count {
+        longs.push(read_u64_be_slice(slice)?);
+    }
+
+    let mask = (1u64 << bits) - 1;
+    let mut result = Vec::with_capacity(entry_count);
+    for idx in 0..entry_count {
+        let long_idx = idx / entries_per_long;
+        let bit_offset = (idx % entries_per_long) * (bits as usize);
+        let raw = ((longs[long_idx] >> bit_offset) & mask) as usize;
+        let state = match &palette {
+            Some(pal) => pal.get(raw).copied().unwrap_or(0),
+            None => raw as i32,
+        };
+        result.push(state);
+    }
+    Ok(result)
+}
+
+fn parse_chunk_data(payload: &[u8], blocks: &mut HashMap<(i32, i32, i32), i32>) -> io::Result<()> {
+    let mut slice = payload;
+    let chunk_x = read_i32_be_slice(&mut slice)?;
+    let chunk_z = read_i32_be_slice(&mut slice)?;
+
+    let heightmap_count = read_varint_slice(&mut slice)?.max(0) as usize;
+    for _ in 0..heightmap_count {
+        let _type_id = read_varint_slice(&mut slice)?;
+        let long_count = read_varint_slice(&mut slice)?.max(0) as usize;
+        skip_bytes_slice(&mut slice, long_count * 8)?;
+    }
+
+    let data_len = read_varint_slice(&mut slice)?.max(0) as usize;
+    if slice.len() < data_len {
+        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "eof reading chunk data"));
+    }
+    let mut section_slice = &slice[..data_len];
+    let mut section_idx = 0i32;
+    let base_x = chunk_x * 16;
+    let base_z = chunk_z * 16;
+
+    while !section_slice.is_empty() {
+        skip_bytes_slice(&mut section_slice, 2)?; // block_count (i16)
+        let states = read_paletted_container(&mut section_slice, 4096, 8)?;
+        let _biomes = read_paletted_container(&mut section_slice, 64, 3)?;
+
+        let base_y = -64 + section_idx * 16;
+        for (idx, &state_id) in states.iter().enumerate() {
+            if state_id != 0 {
+                let x = (idx & 0xF) as i32;
+                let z = ((idx >> 4) & 0xF) as i32;
+                let y = ((idx >> 8) & 0xF) as i32;
+                blocks.insert((base_x + x, base_y + y, base_z + z), state_id);
+            }
+        }
+        section_idx += 1;
+    }
+    Ok(())
 }
