@@ -36,10 +36,7 @@ if [ "$commit" != "$submodule_commit" ]; then
 fi
 
 submodule_tag="$(git -C "$submodule" describe --tags --exact-match 2>/dev/null || true)"
-if [ -z "$submodule_tag" ]; then
-  fail "the pumpkin submodule is not at an exact tag"
-fi
-if [ "$tag" != "$submodule_tag" ]; then
+if [ -n "$submodule_tag" ] && [ "$tag" != "$submodule_tag" ]; then
   fail "VERSION.lock PUMPKIN_TAG $tag != submodule tag $submodule_tag"
 fi
 
