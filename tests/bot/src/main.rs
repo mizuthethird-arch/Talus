@@ -629,7 +629,7 @@ fn parse_chunk_data(payload: &[u8], blocks: &mut HashMap<(i32, i32, i32), i32>) 
 
     let heightmap_count = read_varint_slice(&mut slice)?.max(0) as usize;
     for _ in 0..heightmap_count {
-        let _type_id = read_varint_slice(&mut slice)?;
+        let _index = read_varint_slice(&mut slice)?;
         let long_count = read_varint_slice(&mut slice)?.max(0) as usize;
         skip_bytes_slice(&mut slice, long_count * 8)?;
     }
@@ -645,6 +645,7 @@ fn parse_chunk_data(payload: &[u8], blocks: &mut HashMap<(i32, i32, i32), i32>) 
 
     while !section_slice.is_empty() {
         skip_bytes_slice(&mut section_slice, 2)?; // block_count (i16)
+        skip_bytes_slice(&mut section_slice, 2)?; // liquid_count (i16), new in 26.1
         let states = read_paletted_container(&mut section_slice, 4096, 8)?;
         let _biomes = read_paletted_container(&mut section_slice, 64, 3)?;
 
