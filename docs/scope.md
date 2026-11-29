@@ -47,6 +47,28 @@ The NPC v1 gate is passed only when every criterion below is verified by a comma
 
 Applies to milestone M6 (NPC v1 complete). The gate stays red until all ten criteria pass on the same build.
 
+## Definition of a working build
+
+A working build is a clean clone of this repository in which every command below exits 0, run from the repository root.
+
+Today:
+
+```bash
+bash scripts/check-docs.sh
+```
+
+Expected final line: `GREEN: docs/scope.md exists and lists both gates`.
+
+From T006 (the CI task) onward, the same definition also requires:
+
+```bash
+cargo build --workspace
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+```
+
+Those Rust commands do not exist yet because the workspace does not exist yet. Each new check is added to this section and to CI in the same change, so this list never describes more than the repository can prove.
+
 ## Parked
 
 A parked item returns only if it displaces a named task; it is not added on top of the plan.
