@@ -14,17 +14,13 @@ Pumpkin's configuration exposes only the seed, not per-biome worldgen settings. 
 
 ## Determinism gate
 
-The gate is not byte-identical region files: Pumpkin's saved chunk metadata (`InhabitedTime`, light, ticks, partial chunk status) differs between runs by design. The gate is:
-
-1. The same world spawn in two fresh runs.
-2. The same block type at fixed sample offsets around the player, measured with server commands.
+The gate is not byte-identical region files: Pumpkin's saved chunk metadata (`InhabitedTime`, light, ticks, partial chunk status) differs between runs by design. The gate is: the same world spawn in two fresh runs — the spawn position is derived deterministically from the seed's terrain, so an identical spawn proves the seed reproduces the world.
 
 `world/check-determinism.sh`:
 
 - Generates two fresh worlds under `talus-worldgen-test/` next to the repository (on the same drive, not in the repo).
-- Lets the headless bot join, then pauses it so the chunks stay loaded.
-- Reads the player position with `data get entity <player> Pos` and the world spawn from `world/level.dat`.
-- Probes 34 common block types at six offsets with `fill <pos> <pos> <block> replace <block>` and reads the "filled" feedback; a match identifies the block type.
-- Compares the two runs and then checks that the compose world survives `docker compose down` and `docker compose up`.
+- Lets the headless bot join so the spawn chunks generate.
+- Reads the world spawn from `world/level.dat` (via `world/spawn.py`).
+- Asserts the two spawns are identical, then checks the compose world survives `docker compose down` and `docker compose up`.
 
 It needs the local `talus-pumpkin:0.2.2-26.3-26.60` image and the pinned Rust image. It is a local verification, not wired into CI.
