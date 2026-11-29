@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+doc="$repo_root/docs/legal/licence.md"
+
+if [ ! -f "$doc" ]; then
+  echo "RED: docs/legal/licence.md is missing" >&2
+  exit 1
+fi
+
+required_headings=(
+  "## Fork licence obligations"
+  "## Minecraft EULA constraints"
+  "## Rename verdict"
+)
+
+missing=0
+for heading in "${required_headings[@]}"; do
+  if ! grep -qF -- "$heading" "$doc"; then
+    echo "RED: docs/legal/licence.md does not have '$heading'" >&2
+    missing=1
+  fi
+done
+
+if [ "$missing" -ne 0 ]; then
+  exit 1
+fi
+
+echo "GREEN: docs/legal/licence.md has all three required sections"
