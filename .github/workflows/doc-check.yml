@@ -1,4 +1,4 @@
-name: doc-check
+name: ci
 
 on:
   push:
@@ -8,9 +8,9 @@ permissions:
   contents: read
 
 jobs:
-  doc-check:
+  ci:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Run the doc check
-        run: bash scripts/check-docs.sh
+      - name: Run the same CI image as local
+        run: make ci
