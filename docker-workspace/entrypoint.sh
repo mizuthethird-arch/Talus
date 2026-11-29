@@ -83,8 +83,10 @@ case "$log_level" in
     ;;
 esac
 
-escaped_motd="${motd//\\/\\\\}"
+motd_with_newlines="${motd//\\n/$'\n'}"
+escaped_motd="${motd_with_newlines//\\/\\\\}"
 escaped_motd="${escaped_motd//\"/\\\"}"
+escaped_motd="${escaped_motd//$'\n'/\\n}"
 
 cat > "$config" <<EOF
 default_difficulty = "$difficulty"

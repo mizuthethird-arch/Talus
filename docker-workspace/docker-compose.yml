@@ -12,7 +12,7 @@ services:
     image: talus-pumpkin:0.2.2-26.3-26.60
     entrypoint: ["/bin/bash", "/entrypoint.sh"]
     environment:
-      TALUS_MOTD: ${TALUS_MOTD:-Talus}
+      TALUS_MOTD: ${TALUS_MOTD:-Talus\nA private survival world}
       TALUS_DIFFICULTY: ${TALUS_DIFFICULTY:-Normal}
       TALUS_GAMEMODE: ${TALUS_GAMEMODE:-Survival}
       TALUS_ONLINE_MODE: ${TALUS_ONLINE_MODE:-true}
