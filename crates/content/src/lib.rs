@@ -3,6 +3,8 @@ use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
+pub mod quest;
+
 use talus_contract::{
     CommandHandler, CommandInvocation, CommandResult, CommandSpec, EventHandler, GameEvent,
     Plugin, PluginContext, PluginRegistrar, TickHook, TickNumber,
