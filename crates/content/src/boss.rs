@@ -304,6 +304,12 @@ pub fn parse_boss_definition(content: &str) -> Result<BossDefinition, String> {
             .unwrap()
     });
 
+    let loot_table = LootTable {
+        rolls,
+        drops: loot_drops,
+    };
+    crate::loot::validate_loot_table_vanilla(&loot_table)?;
+
     Ok(BossDefinition {
         id,
         name,
@@ -311,10 +317,7 @@ pub fn parse_boss_definition(content: &str) -> Result<BossDefinition, String> {
         spawn_title,
         max_health,
         phases,
-        loot_table: LootTable {
-            rolls,
-            drops: loot_drops,
-        },
+        loot_table,
     })
 }
 
