@@ -4,6 +4,7 @@ docker-workspace/*
 !docker-workspace/docker-compose.yml
 !docker-workspace/entrypoint.sh
 !docker-workspace/smoke-test.py
+!docker-workspace/test-harden.sh
 
 # --- Server runtime ----------------------------------------------------
 logs/
