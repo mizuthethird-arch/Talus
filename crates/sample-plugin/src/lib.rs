@@ -1,4 +1,7 @@
-use talus_contract::{GameEvent, Plugin, PluginContext, PluginRegistrar, TickHook, TickNumber};
+use talus_contract::{
+    CommandHandler, CommandInvocation, CommandResult, CommandSpec, GameEvent, Plugin,
+    PluginContext, PluginRegistrar, TickHook, TickNumber,
+};
 
 pub struct SamplePlugin;
 
@@ -10,6 +13,14 @@ impl Plugin for SamplePlugin {
     fn register(&mut self, registrar: &mut dyn PluginRegistrar) {
         registrar.on_event(Box::new(ChatEcho));
         registrar.on_tick(Box::new(TickCounter));
+        registrar.command(
+            CommandSpec {
+                name: "sample",
+                description: "Replies with a sample line.",
+                usage: "/sample",
+            },
+            Box::new(SampleCommand),
+        );
     }
 }
 
@@ -28,6 +39,21 @@ pub struct TickCounter;
 impl TickHook for TickCounter {
     fn on_tick(&mut self, tick: TickNumber, _context: &PluginContext<'_>) {
         let _ = tick;
+    }
+}
+
+pub struct SampleCommand;
+
+impl CommandHandler for SampleCommand {
+    fn on_command(
+        &mut self,
+        invocation: &CommandInvocation<'_>,
+        context: &PluginContext<'_>,
+    ) -> CommandResult {
+        context
+            .players()
+            .send_message(invocation.player, "sample command handled");
+        CommandResult::Handled
     }
 }
 

@@ -64,7 +64,33 @@ pub trait Plugin {
     fn register(&mut self, registrar: &mut dyn PluginRegistrar);
 }
 
+pub struct CommandSpec {
+    pub name: &'static str,
+    pub description: &'static str,
+    pub usage: &'static str,
+}
+
+pub struct CommandInvocation<'a> {
+    pub player: PlayerId,
+    pub arguments: &'a [&'a str],
+}
+
+pub enum CommandResult {
+    Handled,
+    Unknown,
+    Failed(&'static str),
+}
+
+pub trait CommandHandler {
+    fn on_command(
+        &mut self,
+        invocation: &CommandInvocation<'_>,
+        context: &PluginContext<'_>,
+    ) -> CommandResult;
+}
+
 pub trait PluginRegistrar {
     fn on_event(&mut self, handler: Box<dyn EventHandler>);
     fn on_tick(&mut self, hook: Box<dyn TickHook>);
+    fn command(&mut self, spec: CommandSpec, handler: Box<dyn CommandHandler>);
 }
