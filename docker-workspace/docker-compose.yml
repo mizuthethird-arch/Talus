@@ -6,7 +6,7 @@ services:
       context: ../pumpkin
       args:
         PUMPKIN_TAG: "0.2.2+26.3-26.60"
-        TALUS_PUMPKIN_COMMIT: "6f5763dddafa03244ef8e1be464a98c7e948adb4"
+        TALUS_PUMPKIN_COMMIT: "819c6a0873e6d234d0d31001f808c65bc0a460f4"
         TALUS_MINECRAFT_VERSION: "26.3"
         TALUS_MC_PROTOCOL: "777"
     image: talus-pumpkin:0.2.2-26.3-26.60
