@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+lock="$repo_root/VERSION.lock"
+compose="$repo_root/docker-workspace/docker-compose.yml"
+submodule="$repo_root/pumpkin"
+
+fail() {
+  echo "RED: $*" >&2
+  exit 1
+}
+
+value() {
+  grep -E "^$1=" "$lock" | head -1 | cut -d= -f2-
+}
+
+[ -f "$lock" ] || fail "VERSION.lock is missing"
+
+tag="$(value PUMPKIN_TAG)"
+commit="$(value PUMPKIN_COMMIT)"
+mc_version="$(value MINECRAFT_VERSION)"
+protocol="$(value MC_PROTOCOL)"
+
+[ -n "$tag" ] || fail "PUMPKIN_TAG is missing from VERSION.lock"
+[ -n "$commit" ] || fail "PUMPKIN_COMMIT is missing from VERSION.lock"
+[ -n "$mc_version" ] || fail "MINECRAFT_VERSION is missing from VERSION.lock"
+[ -n "$protocol" ] || fail "MC_PROTOCOL is missing from VERSION.lock"
+
+[ -d "$submodule" ] || fail "the pumpkin submodule directory is missing"
+submodule_commit="$(git -C "$submodule" rev-parse HEAD 2>/dev/null || true)"
+[ -n "$submodule_commit" ] || fail "the pumpkin submodule is not initialized"
+
+if [ "$commit" != "$submodule_commit" ]; then
+  fail "VERSION.lock PUMPKIN_COMMIT $commit != submodule HEAD $submodule_commit"
+fi
+
+submodule_tag="$(git -C "$submodule" describe --tags --exact-match 2>/dev/null || true)"
+if [ -z "$submodule_tag" ]; then
+  fail "the pumpkin submodule is not at an exact tag"
+fi
+if [ "$tag" != "$submodule_tag" ]; then
+  fail "VERSION.lock PUMPKIN_TAG $tag != submodule tag $submodule_tag"
+fi
+
+current_variant="$(grep -A1 'pub const CURRENT_MC_VERSION:' "$submodule/crates/pumpkin-data/src/generated/packet.rs" | grep -o 'V_[0-9_]*' | head -1)"
+[ -n "$current_variant" ] || fail "CURRENT_MC_VERSION was not found in the submodule source"
+
+version_from_source="${current_variant#V_}"
+version_from_source="${version_from_source//_/.}"
+if [ "$mc_version" != "$version_from_source" ]; then
+  fail "VERSION.lock MINECRAFT_VERSION $mc_version != submodule $version_from_source"
+fi
+
+protocol_from_source="$(
+  awk -v variant="$current_variant" '
+    /pub const fn protocol_version/ { inside = 1 }
+    inside && index($0, "Self::" variant " =>") {
+      sub(/.*=>[[:space:]]*/, "")
+      gsub(/[^0-9]/, "")
+      print
+      exit
+    }
+    inside && /^    }$/ { inside = 0 }
+  ' "$submodule/crates/pumpkin-util/src/version.rs"
+)"
+[ -n "$protocol_from_source" ] || fail "the protocol version for $current_variant was not found in the submodule source"
+if [ "$protocol" != "$protocol_from_source" ]; then
+  fail "VERSION.lock MC_PROTOCOL $protocol != submodule protocol $protocol_from_source"
+fi
+
+[ -f "$compose" ] || fail "docker-workspace/docker-compose.yml is missing"
+grep -qF "PUMPKIN_TAG: \"$tag\"" "$compose" || fail "compose PUMPKIN_TAG does not match VERSION.lock"
+grep -qF "TALUS_PUMPKIN_COMMIT: \"$commit\"" "$compose" || fail "compose TALUS_PUMPKIN_COMMIT does not match VERSION.lock"
+grep -qF "TALUS_MINECRAFT_VERSION: \"$mc_version\"" "$compose" || fail "compose TALUS_MINECRAFT_VERSION does not match VERSION.lock"
+grep -qF "TALUS_MC_PROTOCOL: \"$protocol\"" "$compose" || fail "compose TALUS_MC_PROTOCOL does not match VERSION.lock"
+
+echo "GREEN: VERSION.lock matches pumpkin@$commit ($tag), Minecraft $mc_version, protocol $protocol, and the compose build args"
