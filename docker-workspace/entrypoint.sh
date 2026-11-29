@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-config=/pumpkin/pumpkin.toml
-motd="${TALUS_MOTD:-Talus}"
+config="${TALUS_CONFIG_PATH:-/pumpkin/pumpkin.toml}"
+pumpkin_bin="${TALUS_PUMPKIN_BIN:-/usr/local/bin/pumpkin}"
+
+if [ -z "${TALUS_MOTD:-}" ]; then
+  echo "missing required environment variable: TALUS_MOTD" >&2
+  exit 1
+fi
+motd="$TALUS_MOTD"
+
 difficulty="${TALUS_DIFFICULTY:-Normal}"
 gamemode="${TALUS_GAMEMODE:-Survival}"
 online_mode="${TALUS_ONLINE_MODE:-true}"
@@ -107,4 +114,4 @@ enabled = false
 enabled = false
 EOF
 
-exec /usr/local/bin/pumpkin
+exec "$pumpkin_bin"
