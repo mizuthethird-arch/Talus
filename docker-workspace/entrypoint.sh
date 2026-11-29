@@ -4,10 +4,13 @@ set -euo pipefail
 config=/pumpkin/pumpkin.toml
 motd="${TALUS_MOTD:-Talus}"
 difficulty="${TALUS_DIFFICULTY:-Normal}"
+gamemode="${TALUS_GAMEMODE:-Survival}"
 online_mode="${TALUS_ONLINE_MODE:-true}"
+encryption="${TALUS_ENCRYPTION:-true}"
 view_distance="${TALUS_VIEW_DISTANCE:-16}"
 max_players="${TALUS_MAX_PLAYERS:-15}"
 whitelist="${TALUS_WHITELIST:-true}"
+spawn_protection="${TALUS_SPAWN_PROTECTION:-16}"
 log_level="${TALUS_LOG_LEVEL:-info}"
 
 require_bool() {
@@ -28,7 +31,16 @@ case "$difficulty" in
     ;;
 esac
 
+case "$gamemode" in
+  Survival|Creative|Adventure|Spectator) ;;
+  *)
+    echo "invalid TALUS_GAMEMODE: $gamemode (expected Survival, Creative, Adventure or Spectator)" >&2
+    exit 1
+    ;;
+esac
+
 require_bool TALUS_ONLINE_MODE "$online_mode"
+require_bool TALUS_ENCRYPTION "$encryption"
 require_bool TALUS_WHITELIST "$whitelist"
 
 case "$view_distance" in
@@ -49,6 +61,13 @@ case "$max_players" in
     ;;
 esac
 
+case "$spawn_protection" in
+  ''|*[!0-9]*)
+    echo "invalid TALUS_SPAWN_PROTECTION: $spawn_protection" >&2
+    exit 1
+    ;;
+esac
+
 case "$log_level" in
   trace|debug|info|warn|error|off) ;;
   *)
@@ -62,12 +81,15 @@ escaped_motd="${escaped_motd//\"/\\\"}"
 
 cat > "$config" <<EOF
 default_difficulty = "$difficulty"
+default_gamemode = "$gamemode"
 white_list = $whitelist
 enforce_whitelist = $whitelist
+spawn_protection = $spawn_protection
 
 [networking.java]
 motd = "$escaped_motd"
 online_mode = $online_mode
+encryption = $encryption
 view_distance = $view_distance
 max_players = $max_players
 
