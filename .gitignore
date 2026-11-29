@@ -1,11 +1,22 @@
 # --- Docker workspace --------------------------------------------------
-# Every install, container volume and runtime data lives here; never commit it.
-docker-workspace/
+# Runtime data (world, logs, downloaded binary) lives here; never commit it.
+docker-workspace/*
+!docker-workspace/docker-compose.yml
+!docker-workspace/entrypoint.sh
+!docker-workspace/smoke-test.py
 
 # --- Server runtime ----------------------------------------------------
 logs/
 *.log
 *.pid
+
+# --- Harness skill mounts ----------------------------------------------
+# Local junctions into the guardrails repo; per-machine, never committed.
+.agents/
+.dsh/
+
+# --- Rust build output -------------------------------------------------
+target/
 
 # --- OS / editor noise -------------------------------------------------
 .DS_Store
