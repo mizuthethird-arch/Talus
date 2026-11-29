@@ -38,11 +38,14 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+    user: "10001:10001"
     security_opt:
       - no-new-privileges:true
     cap_drop:
       - ALL
     read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
     restart: unless-stopped
     stdin_open: true
     tty: true
