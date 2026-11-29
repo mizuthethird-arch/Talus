@@ -6,6 +6,9 @@ services:
       context: ../pumpkin
       args:
         PUMPKIN_TAG: "0.2.2+26.3-26.60"
+        TALUS_PUMPKIN_COMMIT: "eda69440e6369c5f8a05c3f69fc809c40dab93a6"
+        TALUS_MINECRAFT_VERSION: "26.3"
+        TALUS_MC_PROTOCOL: "777"
     image: talus-pumpkin:0.2.2-26.3-26.60
     entrypoint: ["/bin/bash", "/entrypoint.sh"]
     environment:

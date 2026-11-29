@@ -12,5 +12,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          submodules: true
+      - name: Check the version lock
+        run: bash tools/check-version
       - name: Build and run the CI image
         run: docker build -t talus-ci:local -f Dockerfile . && docker run --rm talus-ci:local
