@@ -146,7 +146,10 @@ fn handle_play_packet(
         let state_id = read_varint_slice(&mut slice)?;
         updates.push((location, state_id));
     } else if id == CPlayDisconnect::to_id(VERSION) {
-        return Err(io::Error::other("server disconnected the bot in play"));
+        return Err(io::Error::other(format!(
+            "server disconnected the bot in play: {}",
+            String::from_utf8_lossy(payload)
+        )));
     } else if id == CPlayerPosition::to_id(VERSION) {
         let mut slice = payload;
         let position = CPlayerPosition::read(&mut slice, &VERSION).map_err(io::Error::other)?;
