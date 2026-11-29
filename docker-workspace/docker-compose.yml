@@ -25,7 +25,7 @@ services:
     ports:
       - "25565:25565"
     volumes:
-      - talus-world:/pumpkin
+      - ./world:/pumpkin
       - ./entrypoint.sh:/entrypoint.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "nc -z 127.0.0.1 25565 || exit 1"]
@@ -49,6 +49,3 @@ services:
     restart: unless-stopped
     stdin_open: true
     tty: true
-
-volumes:
-  talus-world:
