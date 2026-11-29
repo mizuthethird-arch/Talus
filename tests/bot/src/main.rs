@@ -347,8 +347,13 @@ fn perform_actions(
         sequence: VarInt(sequence),
     })
     .map_err(|error| format!("place failed: {error}"))?;
-    bot.pump(Duration::from_millis(400), updates)
-        .map_err(|error| format!("place pump failed: {error}"))?;
+    let place_deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < place_deadline
+        && !updates.iter().any(|(pos, state)| *pos == base && *state != 0)
+    {
+        bot.pump(Duration::from_millis(100), updates)
+            .map_err(|error| format!("place pump failed: {error}"))?;
+    }
 
     bot.send(&SChatMessage {
         message: "talus bot online",
