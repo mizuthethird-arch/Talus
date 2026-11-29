@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+adr_dir="$repo_root/docs/adr"
+index="$adr_dir/README.md"
+
+if [ ! -f "$index" ]; then
+  echo "RED: docs/adr/README.md is missing" >&2
+  exit 1
+fi
+
+shopt -s nullglob
+adrs=("$adr_dir"/ADR-*.md)
+shopt -u nullglob
+
+if [ "${#adrs[@]}" -eq 0 ]; then
+  echo "RED: no ADR files found under docs/adr/" >&2
+  exit 1
+fi
+
+missing=0
+for adr in "${adrs[@]}"; do
+  name="$(basename "$adr")"
+  if ! grep -qF -- "$name" "$index"; then
+    echo "RED: $name is not linked from docs/adr/README.md" >&2
+    missing=1
+  fi
+done
+
+if [ "$missing" -ne 0 ]; then
+  exit 1
+fi
+
+echo "GREEN: all ${#adrs[@]} ADRs are linked from docs/adr/README.md"
