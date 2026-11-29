@@ -3,6 +3,22 @@ use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
+pub mod quest;
+
+pub use quest::{
+    load_quests_from_dir, parse_quest_definition, ObjectiveKind, QuestDefinition, QuestError,
+    QuestObjective, QuestProgressEvent, QuestState, QuestStore, QuestsCommandHandler,
+    QuestsPlugin, WrittenBook,
+};
+
+pub fn on_quest_progress(
+    store: &mut quest::QuestStore,
+    player: talus_contract::PlayerId,
+    event: &quest::QuestProgressEvent,
+) -> bool {
+    store.on_quest_progress(player, event)
+}
+
 use talus_contract::{
     CommandHandler, CommandInvocation, CommandResult, CommandSpec, EventHandler, GameEvent,
     Plugin, PluginContext, PluginRegistrar, TickHook, TickNumber,
