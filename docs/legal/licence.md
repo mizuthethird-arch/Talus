@@ -46,3 +46,13 @@ Source: project compliance line C02, "No paid access, no redistribution of Mojan
 Fallback if the name is not clean: keep the `pumpkin` name indefinitely. The brand is cosmetic and nothing technical depends on it.
 
 The rename may happen only after a lawyer confirms that the upstream licence permits it and that the name does not collide with an existing mark, and the owner decides. Until then the answer is no.
+
+## What a lawyer must still confirm
+
+1. The exact upstream Pumpkin licence identifier and its obligations: notices, attribution, source availability, patent grant, and whether the fork's patches must use the same licence.
+2. Whether the upstream licence permits a derived name such as "ruticraft" and any use of the upstream project name.
+3. A trademark search for "ruticraft" in the relevant jurisdictions and classes.
+4. The current Minecraft EULA clauses on paid access, monetisation, redistribution of game assets, and publication of world data.
+5. Whether publishing the fork's patches in this repository satisfies any source-availability requirement of the licence.
+6. Whether distributing a container image built from the fork triggers extra notice or source obligations.
+7. Whether storing player identity and in-game events requires a privacy notice in the relevant jurisdiction.
