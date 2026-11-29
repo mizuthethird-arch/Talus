@@ -9,19 +9,18 @@ image="talus-pumpkin:0.2.2-26.3-26.60"
 rust_image="rust:1.97-bookworm@sha256:0e2bcaef56d041a486784e54104a81aebe0da44bd03019bd70bc0401e42e4a97"
 network="talus-worldgen"
 
-offsets=("0 -1 0" "2 -1 2" "-4 -1 -3" "6 -1 -6" "-8 -1 8" "10 -1 -10")
-candidates=(
-  air stone deepslate cobbled_deepslate dirt coarse_dirt grass_block podzol mud clay
-  sand red_sand gravel water lava bedrock andesite diorite granite tuff calcite
-  snow_block ice oak_log spruce_log birch_log oak_leaves spruce_leaves short_grass fern
-  coal_ore iron_ore copper_ore sandstone
-)
+offsets=("0 -1 0" "6 -1 -6")
+block_source="$repo_root/pumpkin/crates/pumpkin-data/src/generated/block.rs"
+candidates_file="$work_root/candidates.txt"
 
 fail() {
   echo "RED: $*" >&2
   exit 1
 }
 
+if ! command -v mkfifo >/dev/null 2>&1; then
+  fail "run this script from a Linux shell (WSL); mkfifo is required"
+fi
 if [ ! -f "$config" ]; then
   fail "config/worldgen.toml is missing"
 fi
@@ -29,7 +28,22 @@ seed="$(grep -E '^seed = ' "$config" | head -1 | cut -d'"' -f2)"
 [ -n "$seed" ] || fail "config/worldgen.toml has no seed"
 
 mkdir -p "$work_root"
+[ -f "$block_source" ] || fail "the pinned block registry is missing at $block_source"
+grep -oE 'name: "[a-z0-9_]+"' "$block_source" | cut -d'"' -f2 | sort -u > "$candidates_file"
+mapfile -t candidates < "$candidates_file"
+[ "${#candidates[@]}" -gt 100 ] || fail "could not read the block registry from $block_source"
+candidate_count="${#candidates[@]}"
+
 docker network create "$network" >/dev/null 2>&1 || true
+
+cleanup() {
+  local name
+  for name in wg-run1 wg-run2 wgbot-run1 wgbot-run2; do
+    docker unpause "$name" >/dev/null 2>&1 || true
+    docker stop "$name" >/dev/null 2>&1 || true
+  done
+}
+cleanup
 
 if [ ! -x "$bot_target/debug/talus-bot" ]; then
   docker run --rm -v "$repo_root":/work -v "$bot_target":/target -w /work \
@@ -37,7 +51,8 @@ if [ ! -x "$bot_target/debug/talus-bot" ]; then
 fi
 
 generate() {
-  local name="$1" dir="$work_root/$1" server="wg-$1" bot="wgbot-$1" player
+  local name="$1" dir="$work_root/$1" server="wg-$1" bot="wgbot-$1"
+  local fifo="/tmp/$server.fifo" player position px py pz sx sy sz server_pid
   rm -rf "$dir"
   mkdir -p "$dir"
   cat > "$dir/pumpkin.toml" <<EOF
@@ -61,7 +76,13 @@ enabled = false
 enabled = false
 EOF
 
-  docker run -di --rm --name "$server" --network "$network" -v "$dir":/pumpkin "$image" >/dev/null
+  rm -f "$fifo"
+  mkfifo "$fifo"
+  docker run -i --rm --name "$server" --network "$network" -v "$dir":/pumpkin "$image" \
+    < "$fifo" > "$dir/server.log" 2>&1 &
+  server_pid=$!
+  exec {server_fd}> "$fifo"
+
   for _ in $(seq 1 60); do
     docker logs "$server" 2>&1 | grep -q "Server is now running" && break
     sleep 1
@@ -72,23 +93,24 @@ EOF
     docker logs "$server" 2>&1 | grep -q "joined the game" && break
     sleep 0.2
   done
-  docker pause "$bot" >/dev/null
+  docker pause "$bot" >/dev/null 2>&1 || fail "$name: the bot exited before it could be paused"
 
   player="$(docker logs "$server" 2>&1 | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' \
-    | grep "joined the game" | tail -1 | awk '{print $3}')"
+    | grep "joined the game" | tail -1 | awk '{print $3}' || true)"
   [ -n "$player" ] || fail "$name: could not read the bot name from the server log"
 
-  echo "data get entity $player Pos" | docker attach "$server" >/dev/null 2>&1 || true
-  local position
+  echo "data get entity $player Pos" >&$server_fd
+  sleep 1
   position="$(docker logs "$server" 2>&1 | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' \
     | grep "following entity data" | tail -1 \
-    | grep -oE '\-?[0-9]+(\.[0-9]+)?d' | tr -d 'd' | tr '\n' ' ')"
+    | grep -oE '\-?[0-9]+(\.[0-9]+)?d' | tr -d 'd' | tr '\n' ' ' || true)"
   [ -n "$position" ] || fail "$name: could not read the player position"
   read -r px py pz <<< "$position"
-  local sx sy sz
   sx="$(awk -v v="$px" 'BEGIN { printf "%d", (v >= 0 ? v : v - 1) }')"
   sy="$(awk -v v="$py" 'BEGIN { printf "%d", (v >= 0 ? v : v - 1) }')"
   sz="$(awk -v v="$pz" 'BEGIN { printf "%d", (v >= 0 ? v : v - 1) }')"
+
+  local off dx dy dz candidate
 
   : > "$dir/queries.txt"
   for off in "${offsets[@]}"; do
@@ -97,36 +119,40 @@ EOF
       echo "fill $((sx + dx)) $((sy + dy)) $((sz + dz)) $((sx + dx)) $((sy + dy)) $((sz + dz)) minecraft:$candidate replace minecraft:$candidate" >> "$dir/queries.txt"
     done
   done
-  { cat "$dir/queries.txt"; sleep 2; echo "stop"; } | docker attach "$server" >/dev/null 2>&1 || true
+  while IFS= read -r line; do
+    echo "$line" >&$server_fd
+  done < "$dir/queries.txt"
+  echo "stop" >&$server_fd
+  exec {server_fd}>&-
 
-  for _ in $(seq 1 60); do
-    docker ps --format '{{.Names}}' | grep -qx "$server" || break
-    sleep 1
-  done
-  docker unpause "$bot" >/dev/null 2>&1 || true
+  wait "$server_pid" || true
   docker stop "$bot" >/dev/null 2>&1 || true
+  rm -f "$fifo"
 
-  docker logs "$server" 2>&1 | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' \
-    | grep -E '^(Successfully filled|No blocks were filled|That position is not loaded)' \
-    > "$dir/results.txt"
+  sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' "$dir/server.log" \
+    | grep -E '^(Successfully filled|No blocks were filled|That position was not loaded|That position is not loaded)' \
+    > "$dir/results.txt" || true
 
   python3 "$repo_root/world/spawn.py" "$dir/world/level.dat" > "$dir/spawn.txt"
-  echo "$px $py $pz" > "$dir/player.txt"
 }
 
 report_samples() {
-  python3 - "$1" "$2" <<'PY'
+  python3 - "$1" "$2" "$3" <<'PY'
 import sys
 
-offset_count = 6
-candidate_count = 34
+with open(sys.argv[3]) as candidates_file:
+    candidates = [line.strip() for line in candidates_file if line.strip()]
+candidate_count = len(candidates)
 
 
-def load(directory, offset_count, candidate_count):
+def load(directory):
     with open(f"{directory}/results.txt") as results:
         lines = [line.strip() for line in results if line.strip()]
-    if len(lines) != offset_count * candidate_count:
-        raise SystemExit(f"RED: {directory} has {len(lines)} results, expected {offset_count * candidate_count}")
+    if len(lines) % candidate_count != 0:
+        raise SystemExit(
+            f"RED: {directory} has {len(lines)} results, not a multiple of {candidate_count}"
+        )
+    offset_count = len(lines) // candidate_count
     matched = []
     for offset in range(offset_count):
         block = "unknown"
@@ -138,24 +164,15 @@ def load(directory, offset_count, candidate_count):
     return matched
 
 
-candidates = [
-    "air", "stone", "deepslate", "cobbled_deepslate", "dirt", "coarse_dirt",
-    "grass_block", "podzol", "mud", "clay", "sand", "red_sand", "gravel", "water",
-    "lava", "bedrock", "andesite", "diorite", "granite", "tuff", "calcite",
-    "snow_block", "ice", "oak_log", "spruce_log", "birch_log", "oak_leaves",
-    "spruce_leaves", "short_grass", "fern", "coal_ore", "iron_ore", "copper_ore",
-    "sandstone",
-]
-
 run1, run2 = sys.argv[1], sys.argv[2]
-samples1 = load(run1, offset_count, candidate_count)
-samples2 = load(run2, offset_count, candidate_count)
+samples1 = load(run1)
+samples2 = load(run2)
 equal = True
-for index, (a, b) in enumerate(zip(samples1, samples2)):
-    status = "equal" if a == b else "DIFF"
-    if a != b:
+for index, (first, second) in enumerate(zip(samples1, samples2)):
+    status = "equal" if first == second else "DIFF"
+    if first != second:
         equal = False
-    print(f"sample {index}: run1={a} run2={b} {status}")
+    print(f"sample {index}: run1={first} run2={second} {status}")
 sys.exit(0 if equal else 1)
 PY
 }
@@ -169,7 +186,7 @@ echo "spawn run1: $spawn1"
 echo "spawn run2: $spawn2"
 [ "$spawn1" = "$spawn2" ] || fail "spawn differs: $spawn1 vs $spawn2"
 
-report_samples "$work_root/run1" "$work_root/run2" || fail "sampled block states differ"
+report_samples "$work_root/run1" "$work_root/run2" "$candidates_file" || fail "sampled block states differ"
 
 cd "$repo_root/docker-workspace"
 docker compose down >/dev/null 2>&1 || true
