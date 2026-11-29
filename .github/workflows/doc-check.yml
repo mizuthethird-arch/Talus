@@ -12,5 +12,5 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Run the same CI image as local
-        run: make ci
+      - name: Build and run the CI image
+        run: docker build -t talus-ci:local -f Dockerfile . && docker run --rm talus-ci:local
