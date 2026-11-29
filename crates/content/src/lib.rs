@@ -3,7 +3,13 @@ use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
+pub mod boss;
 pub mod quest;
+
+pub use boss::{
+    BossBarColor, BossBarDivision, BossBarView, BossDefinition, BossInstance, BossPhase, BossStore,
+    DroppedItem, LootDrop, LootTable, parse_boss_definition,
+};
 
 pub use quest::{
     load_quests_from_dir, parse_quest_definition, ObjectiveKind, QuestDefinition, QuestError,

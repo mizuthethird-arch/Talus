@@ -1,6 +1,5 @@
 use talus_content::boss::{
-    BossBarColor, BossBarDivision, BossDefinition, BossInstance, BossPhase, BossStore, LootDrop,
-    LootTable,
+    BossBarColor, BossBarDivision, BossDefinition, BossPhase, BossStore, LootDrop, LootTable,
 };
 
 #[test]
