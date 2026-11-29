@@ -1409,6 +1409,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "talus-content"
+version = "0.1.0"
+dependencies = [
+ "talus-contract",
+]
+
+[[package]]
 name = "talus-contract"
 version = "0.1.0"
 

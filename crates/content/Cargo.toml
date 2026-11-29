@@ -1,0 +1,8 @@
+[package]
+name = "talus-content"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+
+[dependencies]
+talus-contract = { path = "../talus-contract" }
