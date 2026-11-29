@@ -1,0 +1,25 @@
+# Fork licence and EULA record
+
+- Status: Recorded 2026-11-29
+- Scope: the Pumpkin fork, the Minecraft EULA, and the `ruticraft` name
+- This is a project record, not legal advice. Items marked **to confirm** are unverified and need the upstream licence text or a lawyer.
+
+## Fork licence obligations
+
+Source: the project compliance line "the Pumpkin fork keeps its upstream licence and our patches are published in the repo", and the scope document. The upstream licence text is not vendored yet and network access is not available, so the licence identifier and its exact clauses are **to confirm**.
+
+What the project commits to today:
+
+| Obligation | Status |
+|---|---|
+| Keep the upstream licence and copyright notices with the fork | **to confirm** which licence and which files |
+| Publish the fork's modifications in the repository | Project rule (compliance line C01) |
+| Do not relicense the fork or remove upstream notices | **to confirm** (licence-dependent) |
+| Ship a notice or attribution file if the licence requires one | **to confirm** |
+| Confirm the fork may use the upstream project name | **to confirm** |
+
+What this means for the build:
+
+- The licence file and notices travel with the fork submodule.
+- Talus keeps its patches in the repository, so a source-availability requirement, if the licence has one, is met by construction.
+- Any distributed image or source archive carries the same licence and notices as the fork.
