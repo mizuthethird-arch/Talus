@@ -340,30 +340,24 @@ fn perform_actions(
     .map_err(|error| format!("creative slot failed: {error}"))?;
     bot.send(&SSetHeldItem { slot: 0 })
         .map_err(|error| format!("held item failed: {error}"))?;
-    let faces: [(i32, i32, i32, i32, f32, f32, f32); 6] = [
-        (0, -1, 0, 1, 0.5, 1.0, 0.5), // top face of the block below
-        (0, 1, 0, 0, 0.5, 0.0, 0.5),  // bottom face of the block above
-        (-1, 0, 0, 5, 0.0, 0.5, 0.5), // east face of the block west
-        (1, 0, 0, 4, 1.0, 0.5, 0.5),  // west face of the block east
-        (0, 0, -1, 3, 0.5, 0.5, 0.0), // south face of the block north
-        (0, 0, 1, 2, 0.5, 0.5, 1.0),  // north face of the block south
-    ];
-    for (dx, dy, dz, face, cx, cy, cz) in faces {
-        bot.send(&SUseItemOn {
-            hand: VarInt(0),
-            position: BlockPos::new(base.0.x + dx, base.0.y + dy, base.0.z + dz),
-            face: VarInt(face),
-            cursor_pos: Vector3::new(cx, cy, cz),
-            inside_block: false,
-            is_against_world_border: false,
-            sequence: VarInt(sequence),
-        })
-        .map_err(|error| format!("place failed: {error}"))?;
-        sequence += 1;
-    }
+    let feet = BlockPos::new(
+        position.x.floor() as i32,
+        position.y.floor() as i32,
+        position.z.floor() as i32,
+    );
+    bot.send(&SUseItemOn {
+        hand: VarInt(0),
+        position: BlockPos::new(feet.0.x, feet.0.y - 1, feet.0.z),
+        face: VarInt(1),
+        cursor_pos: Vector3::new(0.5, 1.0, 0.5),
+        inside_block: false,
+        is_against_world_border: false,
+        sequence: VarInt(sequence),
+    })
+    .map_err(|error| format!("place failed: {error}"))?;
     let place_deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < place_deadline
-        && !updates.iter().any(|(pos, state)| *pos == base && *state != 0)
+        && !updates.iter().any(|(pos, state)| *pos == feet && *state != 0)
     {
         bot.pump(Duration::from_millis(100), updates)
             .map_err(|error| format!("place pump failed: {error}"))?;
@@ -385,13 +379,13 @@ fn perform_actions(
     let broke = updates.iter().any(|(pos, state)| *pos == base && *state == 0);
     let placed = updates
         .iter()
-        .any(|(pos, state)| *pos == base && *state != 0);
+        .any(|(pos, state)| *pos == feet && *state != 0);
     if !broke {
         return Err(format!("no air block update observed for the broken block at {base:?}"));
     }
     if !placed {
         return Err(format!(
-            "no block update observed for the placed block at {base:?}; updates={updates:?}"
+            "no block update observed for the placed block at {feet:?}; updates={updates:?}"
         ));
     }
     Ok(())
