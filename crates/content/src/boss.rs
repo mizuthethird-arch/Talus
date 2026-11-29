@@ -248,18 +248,26 @@ pub fn parse_boss_definition(content: &str) -> Result<BossDefinition, String> {
             }
             "loot" => {
                 // format: item_id:min:max:chance
-                let l_parts: Vec<&str> = value.split(':').collect();
-                if l_parts.len() < 4 {
-                    return Err(format!("invalid loot format: {value}"));
-                }
-                let item_id = l_parts[0].to_string();
-                let min_count = l_parts[1]
+                // Note: item_id can be "minecraft:iron_ingot" which contains a colon!
+                let last_colon = value.rfind(':').ok_or_else(|| format!("invalid loot format: {value}"))?;
+                let chance_str = &value[last_colon + 1..];
+                let rest1 = &value[..last_colon];
+
+                let second_last_colon = rest1.rfind(':').ok_or_else(|| format!("invalid loot format: {value}"))?;
+                let max_str = &rest1[second_last_colon + 1..];
+                let rest2 = &rest1[..second_last_colon];
+
+                let third_last_colon = rest2.rfind(':').ok_or_else(|| format!("invalid loot format: {value}"))?;
+                let min_str = &rest2[third_last_colon + 1..];
+                let item_id = rest2[..third_last_colon].to_string();
+
+                let min_count = min_str
                     .parse::<u32>()
                     .map_err(|e| format!("invalid min_count: {e}"))?;
-                let max_count = l_parts[2]
+                let max_count = max_str
                     .parse::<u32>()
                     .map_err(|e| format!("invalid max_count: {e}"))?;
-                let chance = l_parts[3]
+                let chance = chance_str
                     .parse::<f32>()
                     .map_err(|e| format!("invalid chance: {e}"))?;
 
