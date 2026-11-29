@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PATCHES_FILE="$ROOT/PATCHES.md"
+FORK_URL="https://github.com/mizuthethird-arch/Pumpkin-mc-fork.git"
+
+if [[ ! -f "$PATCHES_FILE" ]]; then
+  echo "FAIL: $PATCHES_FILE not found" >&2
+  exit 1
+fi
+
+if ! grep -q '| Owner |' "$PATCHES_FILE"; then
+  echo "FAIL: $PATCHES_FILE is missing an 'Owner' column" >&2
+  exit 1
+fi
+
+branches=$(git ls-remote --heads "$FORK_URL" 'refs/heads/talus/*' | awk '{print $2}' | sed 's|refs/heads/||')
+if [[ -z "$branches" ]]; then
+  echo "FAIL: no talus/* branches found on $FORK_URL" >&2
+  exit 1
+fi
+
+missing=0
+while IFS= read -r branch; do
+  [[ -z "$branch" ]] && continue
+  if ! grep -qF "$branch" "$PATCHES_FILE"; then
+    echo "FAIL: branch '$branch' is not listed in $PATCHES_FILE" >&2
+    missing=1
+  fi
+done <<< "$branches"
+
+if [[ "$missing" -ne 0 ]]; then
+  exit 1
+fi
+
+echo "PASS: all talus/* branches are listed in PATCHES.md with Owner"

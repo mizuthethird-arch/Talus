@@ -4,6 +4,6 @@ Every change to the Pumpkin fork is listed here. A patch that is not in this fil
 
 The fork lives at `https://github.com/mizuthethird-arch/Pumpkin-mc-fork.git`. The submodule pins the commit that carries these patches.
 
-| Patch | Upstream file | What it does | Why |
-|---|---|---|---|
-| `fix(net): log whitelist rejections at warn level` (`9c75f7d83`, branch `talus/whitelist-log`) | `crates/pumpkin-core/src/net/mod.rs`, `can_not_join` | Before returning the whitelist disconnect, logs `Player <name> is not whitelisted` at warn level. | Operators could not see who was rejected or why. The upstream kick path only logs `Closing connection for <id>` at debug. |
+| Patch | Owner | Upstream file | What it does | Why |
+|---|---|---|---|---|
+| `fix(net): log whitelist rejections at warn level` (`6f5763ddd`, branch `talus/whitelist-log`) | `fork-keeper` | `crates/pumpkin-core/src/net/mod.rs`, `can_not_join` | Before returning the whitelist disconnect, logs `Player <name> is not whitelisted` at warn level. | Operators could not see who was rejected or why. The upstream kick path only logs `Closing connection for <id>` at debug. |
