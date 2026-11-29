@@ -33,3 +33,16 @@ Source: project compliance line C02, "No paid access, no redistribution of Mojan
 - No monetisation of any kind in v1. This is stricter than the EULA question and is a locked project decision.
 - Custom content is server-side behaviour and data, never redistributed Mojang assets.
 - **To confirm**: the exact EULA clauses that apply, whether any form of monetisation is permitted at all, and whether world data or screenshots may be published.
+
+## Rename verdict
+
+**Verdict: do not rename the fork to "ruticraft" today. The name is not cleared.**
+
+- Decision D02 stays deferred (scope.md, Deferred decisions).
+- Nothing depends on the name: the fork keeps the `pumpkin` name in paths, images and CI.
+- Two checks are impossible offline and remain **to confirm**: whether the upstream licence permits using a derived name, and whether "ruticraft" is already used by someone else.
+- The rename is not an architecture change; it is a find-and-replace plus a release note (scope.md D02).
+
+Fallback if the name is not clean: keep the `pumpkin` name indefinitely. The brand is cosmetic and nothing technical depends on it.
+
+The rename may happen only after a lawyer confirms that the upstream licence permits it and that the name does not collide with an existing mark, and the owner decides. Until then the answer is no.
