@@ -23,3 +23,13 @@ What this means for the build:
 - The licence file and notices travel with the fork submodule.
 - Talus keeps its patches in the repository, so a source-availability requirement, if the licence has one, is met by construction.
 - Any distributed image or source archive carries the same licence and notices as the fork.
+
+## Minecraft EULA constraints
+
+Source: project compliance line C02, "No paid access, no redistribution of Mojang assets, whitelist only", and the scope document. The current EULA text is not available offline, so its exact clauses are **to confirm**. The constraints below are the project's own stricter rules plus the standard prohibition the project relies on.
+
+- No paid access. The server is private and whitelist-only, with no payments, donations or paid ranks.
+- No redistribution of Mojang assets. The server never ships or repackages Minecraft client or server assets; players connect with their own vanilla client.
+- No monetisation of any kind in v1. This is stricter than the EULA question and is a locked project decision.
+- Custom content is server-side behaviour and data, never redistributed Mojang assets.
+- **To confirm**: the exact EULA clauses that apply, whether any form of monetisation is permitted at all, and whether world data or screenshots may be published.
