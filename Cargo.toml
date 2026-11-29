@@ -1,4 +1,4 @@
 [workspace]
 resolver = "3"
-members = ["crates/talus-contract", "crates/sample-plugin", "tests/bot"]
+members = ["crates/talus-contract", "crates/sample-plugin", "tests/bot", "tests/parity"]
 exclude = ["pumpkin"]

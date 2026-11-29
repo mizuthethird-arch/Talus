@@ -1413,6 +1413,10 @@ name = "talus-contract"
 version = "0.1.0"
 
 [[package]]
+name = "talus-parity"
+version = "0.1.0"
+
+[[package]]
 name = "thiserror"
 version = "2.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
