@@ -1,0 +1,45 @@
+name: talus
+
+services:
+  pumpkin:
+    build:
+      context: ../pumpkin
+      args:
+        PUMPKIN_TAG: "0.2.2+26.3-26.60"
+    image: talus-pumpkin:0.2.2-26.3-26.60
+    entrypoint: ["/bin/bash", "/entrypoint.sh"]
+    environment:
+      TALUS_MOTD: ${TALUS_MOTD:-Talus}
+      TALUS_DIFFICULTY: ${TALUS_DIFFICULTY:-Normal}
+      TALUS_ONLINE_MODE: ${TALUS_ONLINE_MODE:-true}
+      TALUS_VIEW_DISTANCE: ${TALUS_VIEW_DISTANCE:-16}
+      TALUS_MAX_PLAYERS: ${TALUS_MAX_PLAYERS:-15}
+      TALUS_WHITELIST: ${TALUS_WHITELIST:-true}
+      TALUS_LOG_LEVEL: ${TALUS_LOG_LEVEL:-info}
+    ports:
+      - "25565:25565"
+    volumes:
+      - talus-world:/pumpkin
+      - ./entrypoint.sh:/entrypoint.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 25565 || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 90s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    restart: unless-stopped
+    stdin_open: true
+    tty: true
+
+volumes:
+  talus-world:
