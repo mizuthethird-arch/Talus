@@ -350,6 +350,17 @@ fn perform_actions(
         sequence: VarInt(sequence),
     })
     .map_err(|error| format!("place failed: {error}"))?;
+    sequence += 1;
+    bot.send(&SUseItemOn {
+        hand: VarInt(0),
+        position: BlockPos::new(base.0.x, base.0.y + 1, base.0.z),
+        face: VarInt(0),
+        cursor_pos: Vector3::new(0.5, 0.0, 0.5),
+        inside_block: false,
+        is_against_world_border: false,
+        sequence: VarInt(sequence),
+    })
+    .map_err(|error| format!("place fallback failed: {error}"))?;
     let place_deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < place_deadline
         && !updates.iter().any(|(pos, state)| *pos == base && *state != 0)
