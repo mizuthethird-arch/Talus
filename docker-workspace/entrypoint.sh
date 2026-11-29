@@ -73,6 +73,16 @@ max_players = $max_players
 
 [logging]
 level = "$log_level"
+color = false
+
+[networking.bedrock]
+enabled = false
+
+[telemetry]
+enabled = false
+
+[update_checker]
+enabled = false
 EOF
 
 exec /usr/local/bin/pumpkin
