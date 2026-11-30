@@ -99,3 +99,25 @@ fn the_restore_command_fails_without_records() {
     assert!(String::from_utf8_lossy(&output.stderr).starts_with("restore failed: "));
     assert!(!drill.root.join("restored").exists());
 }
+
+#[test]
+fn a_corrupted_snapshot_is_rejected_naming_the_file_and_leaving_nothing() {
+    let drill = Drill::new("corrupt");
+    let records = fs::read_to_string(drill.root.join("warm/snapshots.jsonl")).unwrap();
+    let key = latest_record(&records).unwrap().s3_key;
+    fs::write(
+        drill.root.join("s3").join(key).join("files/level.dat"),
+        "LEVEL",
+    )
+    .unwrap();
+
+    let output = drill.restore();
+
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&output.stderr),
+        "restore failed: downloaded file does not match the manifest: level.dat\n"
+    );
+    assert!(!drill.root.join("restored").exists());
+    assert!(!drill.root.join("restored.partial").exists());
+}

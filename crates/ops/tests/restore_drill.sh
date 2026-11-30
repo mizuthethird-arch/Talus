@@ -44,4 +44,20 @@ echo 'PASS five builds and every file match exactly'
 RESTORE
 restored=$(date +%s)
 
-echo "PASS drill: seed $((seeded - started))s, clean restore $((restored - seeded))s"
+# The store is read-only, so a copy is corrupted.
+clean <<'CORRUPT'
+cp -r /drill/mock-s3 /tmp/store
+newest=$(ls /tmp/store/snapshots | sort -n | tail -1)
+echo 'corrupted' >> "/tmp/store/snapshots/$newest/files/region/build-5.mca"
+mkdir /tmp/out
+if /drill/talus-ops restore /tmp/store /drill/snapshots.jsonl /tmp/out/restored 2> /tmp/error; then
+  echo 'FAIL corrupted snapshot was restored'; exit 1
+fi
+cat /tmp/error
+grep -qx 'restore failed: downloaded file does not match the manifest: region/build-5.mca' /tmp/error
+[ -z "$(ls -A /tmp/out)" ]
+echo 'PASS corrupted snapshot rejected, no files left'
+CORRUPT
+rejected=$(date +%s)
+
+echo "PASS drill: seed $((seeded - started))s, clean restore $((restored - seeded))s, corrupted check $((rejected - restored))s"

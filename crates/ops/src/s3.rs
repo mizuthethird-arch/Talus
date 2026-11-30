@@ -167,7 +167,9 @@ fn download_files(
         }
         store.get(&format!("{}files/{path}", record.s3_key), &target)?;
         if hash_file(&target)? != (entry.sha256.clone(), entry.size) {
-            return Err(invalid_data("downloaded file does not match the manifest"));
+            return Err(invalid_data(&format!(
+                "downloaded file does not match the manifest: {path}"
+            )));
         }
     }
     Ok(())
