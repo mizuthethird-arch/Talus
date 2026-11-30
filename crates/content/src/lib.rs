@@ -4,6 +4,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
 pub mod boss;
+pub mod drops;
 pub mod entity;
 pub mod loot;
 pub mod lore;
