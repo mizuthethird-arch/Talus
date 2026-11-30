@@ -1,0 +1,12 @@
+[package]
+name = "talus-e2e"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+
+[dependencies]
+talus-content = { path = "../../crates/content" }
+talus-contract = { path = "../../crates/talus-contract" }
+
+[workspace]
