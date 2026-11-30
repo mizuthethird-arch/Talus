@@ -36,11 +36,7 @@ impl SaveRecord {
  * A killed save can leave only a `.tmp-` folder, which the next save removes.
  * The caller must stop the game from writing the world while this runs.
  */
-pub fn save_snapshot(
-    world: &Path,
-    snapshots: &Path,
-    reason: SaveReason,
-) -> io::Result<SaveRecord> {
+pub fn save_snapshot(world: &Path, snapshots: &Path, reason: SaveReason) -> io::Result<SaveRecord> {
     let started = Instant::now();
     let world = world.canonicalize()?;
     if !world.is_dir() {

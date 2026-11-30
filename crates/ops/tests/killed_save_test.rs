@@ -49,19 +49,34 @@ fn a_killed_save_leaves_no_partial_snapshot_and_keeps_the_previous_one() {
     let mut save = save_command(&world, &snapshots).spawn().unwrap();
     let started = Instant::now();
     while !has_partial_copy(&snapshots) {
-        assert!(started.elapsed() < Duration::from_secs(30), "no partial copy");
+        assert!(
+            started.elapsed() < Duration::from_secs(30),
+            "no partial copy"
+        );
         std::thread::sleep(Duration::from_millis(1));
     }
     save.kill().unwrap();
-    assert!(!save.wait().unwrap().success(), "save ended before the kill");
+    assert!(
+        !save.wait().unwrap().success(),
+        "save ended before the kill"
+    );
 
     assert_eq!(folders(&snapshots, false), previous);
-    assert_eq!(fs::read_to_string(previous[0].join("level.dat")).unwrap(), "first");
-    assert_eq!(fs::read_to_string(snapshots.join("save_log.jsonl")).unwrap(), log);
+    assert_eq!(
+        fs::read_to_string(previous[0].join("level.dat")).unwrap(),
+        "first"
+    );
+    assert_eq!(
+        fs::read_to_string(snapshots.join("save_log.jsonl")).unwrap(),
+        log
+    );
 
     fs::remove_file(world.join("region.bin")).unwrap();
     assert!(save_command(&world, &snapshots).status().unwrap().success());
-    assert!(folders(&snapshots, true).is_empty(), "leftover was not removed");
+    assert!(
+        folders(&snapshots, true).is_empty(),
+        "leftover was not removed"
+    );
     assert_eq!(folders(&snapshots, false).len(), 2);
     fs::remove_dir_all(root).unwrap();
 }
