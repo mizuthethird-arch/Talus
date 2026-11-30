@@ -75,6 +75,6 @@ fn a_save_stays_due_until_it_succeeds() {
 
 #[test]
 fn a_clock_that_goes_backwards_triggers_nothing() {
-    let mut scheduler = SaveScheduler::new(IDLE);
+    let scheduler = SaveScheduler::new(IDLE);
     assert_eq!(scheduler.due(START), None);
 }
