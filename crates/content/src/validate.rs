@@ -79,6 +79,81 @@ const DROP_FIELDS: &[Field] = &[
 
 const POINTER_FIELDS: &[Field] = &[single("current", NUMBER), single("previous", NUMBER)];
 
+const PRIVILEGED_COMMANDS: &[&str] = &[
+    "ban",
+    "ban-ip",
+    "data",
+    "deop",
+    "execute",
+    "fill",
+    "function",
+    "gamemode",
+    "gamerule",
+    "give",
+    "kick",
+    "kill",
+    "op",
+    "pardon",
+    "pardon-ip",
+    "reload",
+    "save-all",
+    "save-off",
+    "save-on",
+    "setblock",
+    "stop",
+    "summon",
+    "teleport",
+    "tp",
+    "whitelist",
+];
+
+fn is_forbidden_character(character: char) -> bool {
+    character.is_control()
+        || matches!(
+            character,
+            '§' | '\u{ad}'
+                | '\u{200b}'..='\u{200f}'
+                | '\u{2028}'..='\u{202e}'
+                | '\u{2060}'..='\u{2069}'
+                | '\u{feff}'
+        )
+}
+
+/** A leading slash is always a command; inside prose only privileged commands and target selectors are rejected. */
+fn has_command_or_operator(value: &str) -> bool {
+    let value = value.replace('／', "/").replace('＠', "@");
+    value.split(':').any(|part| part.trim().starts_with('/'))
+        || value.split_whitespace().any(is_privileged_command)
+        || has_target_selector(&value)
+}
+
+fn is_privileged_command(word: &str) -> bool {
+    let word = word.trim_start_matches(|c: char| !c.is_alphanumeric() && c != '/');
+    let Some(command) = word.strip_prefix('/') else {
+        return false;
+    };
+    let command = command.to_ascii_lowercase();
+    let command = command.strip_prefix("minecraft:").unwrap_or(&command);
+    let name = command
+        .split(|c: char| !c.is_ascii_alphabetic() && c != '-')
+        .next()
+        .unwrap_or_default();
+    PRIVILEGED_COMMANDS.contains(&name)
+}
+
+fn has_target_selector(value: &str) -> bool {
+    let characters: Vec<char> = value.chars().collect();
+    let is_word = |index: usize| characters.get(index).is_some_and(|c| c.is_alphanumeric());
+    characters.iter().enumerate().any(|(index, character)| {
+        *character == '@'
+            && (index == 0 || !is_word(index - 1))
+            && characters
+                .get(index + 1)
+                .is_some_and(|c| "aeprsn".contains(c.to_ascii_lowercase()))
+            && !is_word(index + 2)
+    })
+}
+
 type Parser = fn(&str) -> Result<(), String>;
 
 /** Unknown file types get no schema, so they are rejected. */
@@ -188,6 +263,12 @@ fn validate_fields(text: &str, fields: &[Field]) -> Result<(), String> {
             .ok_or_else(|| fail("unknown field"))?;
         if value.trim().chars().count() > field.max_chars {
             return Err(fail("value is too long"));
+        }
+        if value.trim().chars().any(is_forbidden_character) {
+            return Err(fail("forbidden character"));
+        }
+        if has_command_or_operator(value.trim()) {
+            return Err(fail("command string or server operator"));
         }
         let count = counts.entry(field.key).or_default();
         *count += 1;
