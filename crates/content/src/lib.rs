@@ -4,6 +4,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 
 pub mod boss;
+pub mod entity;
 pub mod loot;
 pub mod quest;
 
@@ -11,6 +12,7 @@ pub use boss::{
     BossBarColor, BossBarDivision, BossBarView, BossDefinition, BossInstance, BossPhase, BossStore,
     DroppedItem, LootDrop, LootTable, parse_boss_definition,
 };
+pub use entity::{EntityTagStore, NameColor, NamedEntity};
 pub use loot::{is_vanilla_item, validate_loot_table_vanilla};
 
 pub use quest::{
