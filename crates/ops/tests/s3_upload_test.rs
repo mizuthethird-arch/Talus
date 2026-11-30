@@ -115,7 +115,10 @@ fn rejects_a_snapshot_id_that_could_leave_the_folder() {
     assert!(verify_warm_copy(&root.join("warm"), &record).is_err());
     for id in ["", "../world", "1/2"] {
         saved.snapshot_id = id.to_string();
-        assert!(upload_snapshot(&store, &root.join("warm"), &saved).is_err(), "{id}");
+        assert!(
+            upload_snapshot(&store, &root.join("warm"), &saved).is_err(),
+            "{id}"
+        );
     }
     assert!(!store.root.exists());
     fs::remove_dir_all(root).unwrap();

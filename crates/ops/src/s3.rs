@@ -113,8 +113,8 @@ pub fn download_snapshot(
     let partial = Path::new(&partial);
     fs::create_dir(partial)?;
 
-    let restored = download_files(store, record, partial)
-        .and_then(|()| fs::rename(partial, destination));
+    let restored =
+        download_files(store, record, partial).and_then(|()| fs::rename(partial, destination));
     if restored.is_err() {
         let _ = fs::remove_dir_all(partial);
     }
