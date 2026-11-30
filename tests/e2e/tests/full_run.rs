@@ -3,7 +3,7 @@ use talus_e2e::BotSession;
 
 #[test]
 fn bot_walks_a_full_quest_and_a_full_boss_fight() {
-    let mut bot = BotSession::start("full_run");
+    let mut bot = BotSession::start();
 
     assert!(bot.quests(&["accept", "first-hunt"]).contains("Quest accepted: first-hunt"));
     assert!(bot.quests(&["turnin", "first-hunt"]).contains("Objectives not complete"));
