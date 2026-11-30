@@ -2,6 +2,11 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
+use talus_contract::{
+    CommandHandler, CommandInvocation, CommandResult, CommandSpec, Plugin, PluginContext,
+    PluginRegistrar,
+};
+
 use crate::PackRegistry;
 
 const MAX_NEWS_LINES: usize = 20;
@@ -192,5 +197,68 @@ impl ContentDrops {
         }
         fs::write(self.directory.join("live"), output)
             .map_err(|error| format!("failed to write live pointer: {error}"))
+    }
+}
+
+pub struct NewsPlugin {
+    drops: ContentDrops,
+}
+
+impl NewsPlugin {
+    pub fn new(drops: ContentDrops) -> Self {
+        Self { drops }
+    }
+}
+
+impl Plugin for NewsPlugin {
+    fn name(&self) -> &'static str {
+        "talus-news"
+    }
+
+    fn register(&mut self, registrar: &mut dyn PluginRegistrar) {
+        registrar.command(
+            CommandSpec {
+                name: "news",
+                description: "Show the latest content news.",
+                usage: "/news",
+            },
+            Box::new(NewsCommandHandler {
+                drops: self.drops.clone(),
+            }),
+        );
+    }
+}
+
+struct NewsCommandHandler {
+    drops: ContentDrops,
+}
+
+impl CommandHandler for NewsCommandHandler {
+    fn on_command(
+        &mut self,
+        invocation: &CommandInvocation<'_>,
+        context: &PluginContext<'_>,
+    ) -> CommandResult {
+        let send = |message: &str| context.players().send_message(invocation.player, message);
+        match self.drops.live() {
+            Ok(Some(manifest)) => {
+                send(&format!(
+                    "News {} (drop {})",
+                    manifest.date, manifest.version
+                ));
+                for line in &manifest.news {
+                    send(&format!("- {line}"));
+                }
+                CommandResult::Handled
+            }
+            Ok(None) => {
+                send("No news yet.");
+                CommandResult::Handled
+            }
+            Err(_) => {
+                send("News is unavailable right now.");
+                CommandResult::Failed("news unavailable")
+            }
+        }
     }
 }
