@@ -181,7 +181,9 @@ fn parse_line(line: &str) -> Result<(u128, NamedEntity), String> {
     let [uuid, color, name, title, tags] = fields[..] else {
         return Err("expected 5 fields".to_string());
     };
-    let uuid = uuid.parse().map_err(|_| "invalid entity uuid".to_string())?;
+    let uuid = uuid
+        .parse()
+        .map_err(|_| "invalid entity uuid".to_string())?;
     let color = NameColor::from_code(color).ok_or_else(|| "unknown color".to_string())?;
     let mut entity = NamedEntity::new(name, color)?;
     if !title.is_empty() {

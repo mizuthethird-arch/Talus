@@ -13,7 +13,10 @@ pub fn lore_book(title: &str, author: &str, text: &str) -> Result<WrittenBook, S
     if text.trim().is_empty() {
         return Err("text must not be blank".to_string());
     }
-    if text.chars().any(|c| (c.is_control() && c != '\n') || c == '§') {
+    if text
+        .chars()
+        .any(|c| (c.is_control() && c != '\n') || c == '§')
+    {
         return Err("text contains a forbidden character".to_string());
     }
 

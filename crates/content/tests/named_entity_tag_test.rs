@@ -13,8 +13,18 @@ fn display_name_includes_color_code_and_title() {
 #[test]
 fn rejects_hostile_or_out_of_range_names_and_titles() {
     let too_long = "a".repeat(65);
-    for text in ["", "   ", "a\tb", "a\nb", "\u{a7}kHidden", too_long.as_str()] {
-        assert!(NamedEntity::new(text, NameColor::White).is_err(), "{text:?}");
+    for text in [
+        "",
+        "   ",
+        "a\tb",
+        "a\nb",
+        "\u{a7}kHidden",
+        too_long.as_str(),
+    ] {
+        assert!(
+            NamedEntity::new(text, NameColor::White).is_err(),
+            "{text:?}"
+        );
         assert!(named("ok").with_title(text).is_err(), "{text:?}");
     }
     assert!(NamedEntity::new(&"a".repeat(64), NameColor::White).is_ok());
@@ -43,7 +53,10 @@ fn limits_distinct_tags_to_sixteen() {
 fn every_color_title_and_tag_survives_serialization() {
     let mut store = EntityTagStore::default();
     for (index, color) in NameColor::ALL.into_iter().enumerate() {
-        let mut entity = NamedEntity::new("Name", color).unwrap().with_title("Title").unwrap();
+        let mut entity = NamedEntity::new("Name", color)
+            .unwrap()
+            .with_title("Title")
+            .unwrap();
         entity.add_tag("npc").unwrap();
         entity.add_tag("quest-giver").unwrap();
         store.set(index as u128, entity);
@@ -70,7 +83,9 @@ fn rejects_corrupt_saved_data() {
 
 #[test]
 fn load_and_save_report_file_errors() {
-    let missing = std::env::temp_dir().join("talus_missing_dir").join("names.tags");
+    let missing = std::env::temp_dir()
+        .join("talus_missing_dir")
+        .join("names.tags");
     assert!(EntityTagStore::load(&missing).is_err());
     assert!(EntityTagStore::default().save(&missing).is_err());
 }

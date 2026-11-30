@@ -28,7 +28,13 @@ fn starts_a_new_page_after_fourteen_lines() {
 
 #[test]
 fn allows_one_hundred_pages_and_rejects_more() {
-    assert_eq!(lore_book("L", "B", &"x\n".repeat(1400)).unwrap().pages.len(), 100);
+    assert_eq!(
+        lore_book("L", "B", &"x\n".repeat(1400))
+            .unwrap()
+            .pages
+            .len(),
+        100
+    );
     assert!(lore_book("L", "B", &"x\n".repeat(1401)).is_err());
 }
 
@@ -46,6 +52,9 @@ fn rejects_invalid_title_author_and_text() {
         ("L", "B", "\u{a7}kx"),
         ("L", "B", "a\u{0}b"),
     ] {
-        assert!(lore_book(title, author, text).is_err(), "{title:?} {author:?} {text:?}");
+        assert!(
+            lore_book(title, author, text).is_err(),
+            "{title:?} {author:?} {text:?}"
+        );
     }
 }
