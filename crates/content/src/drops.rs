@@ -35,7 +35,10 @@ pub fn parse_content_manifest(input: &str) -> Result<ContentManifest, String> {
                     .split_once('@')
                     .filter(|(id, pack_version)| !id.is_empty() && !pack_version.is_empty())
                     .ok_or_else(|| "pack must be id@version".to_string())?;
-                if packs.insert(id.to_string(), pack_version.to_string()).is_some() {
+                if packs
+                    .insert(id.to_string(), pack_version.to_string())
+                    .is_some()
+                {
                     return Err("duplicate pack in manifest".to_string());
                 }
             }
@@ -175,7 +178,9 @@ impl ContentDrops {
                 .get(&id)
                 .is_some_and(|pack| pack.manifest.version == pack_version);
             if !is_loaded {
-                return Err(format!("pack '{id}' version '{pack_version}' is not loaded"));
+                return Err(format!(
+                    "pack '{id}' version '{pack_version}' is not loaded"
+                ));
             }
         }
         Ok(())

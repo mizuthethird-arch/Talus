@@ -16,7 +16,10 @@ fn accepts_a_leap_day() {
 #[test]
 fn rejects_invalid_manifests() {
     let long_news = format!("version = 1\ndate = 2026-01-01\nnews = {}", "a".repeat(257));
-    let many_news = format!("version = 1\ndate = 2026-01-01\n{}", "news = x\n".repeat(21));
+    let many_news = format!(
+        "version = 1\ndate = 2026-01-01\n{}",
+        "news = x\n".repeat(21)
+    );
     for input in [
         "",
         "garbage",

@@ -13,7 +13,12 @@ fn fixture(label: &str) -> (PathBuf, ContentDrops, PackRegistry) {
         "id = alpha\nversion = 1.0.0\nname = Alpha\n",
     )
     .unwrap();
-    for (version, pack) in [(1, "alpha@1.0.0"), (2, "alpha@1.0.0"), (3, "ghost@1.0.0"), (4, "alpha@9.9.9")] {
+    for (version, pack) in [
+        (1, "alpha@1.0.0"),
+        (2, "alpha@1.0.0"),
+        (3, "ghost@1.0.0"),
+        (4, "alpha@9.9.9"),
+    ] {
         fs::write(
             root.join(format!("manifests/{version}.manifest")),
             format!("version = {version}\ndate = 2026-11-30\npack = {pack}\nnews = x\n"),

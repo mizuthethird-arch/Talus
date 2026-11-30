@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::fs;
-use talus_content::drops::{ContentDrops, NewsPlugin};
 use talus_content::PackRegistry;
+use talus_content::drops::{ContentDrops, NewsPlugin};
 use talus_contract::{
     BlockKind, BlockPos, CommandInvocation, CommandResult, PlayerId, PlayerMessenger,
     PluginContext, WorldView,
@@ -34,7 +34,10 @@ fn run_news(label: &str, files: &[(&str, &str)]) -> (CommandResult, Vec<String>)
         .register_plugin(&mut NewsPlugin::new(ContentDrops::new(root.clone())))
         .unwrap();
     let (world, messages) = (World, Messages::default());
-    let invocation = CommandInvocation { player: PlayerId(1), arguments: &[] };
+    let invocation = CommandInvocation {
+        player: PlayerId(1),
+        arguments: &[],
+    };
     let context = PluginContext::new(&world, &messages);
     let result = registry.dispatch_command("news", &invocation, &context);
     fs::remove_dir_all(root).unwrap();
@@ -46,7 +49,10 @@ fn shows_live_news_with_its_date() {
     let (result, messages) = run_news(
         "live",
         &[
-            ("3.manifest", "version = 3\ndate = 2026-11-30\nnews = A\nnews = B"),
+            (
+                "3.manifest",
+                "version = 3\ndate = 2026-11-30\nnews = A\nnews = B",
+            ),
             ("live", "current = 3\n"),
         ],
     );
