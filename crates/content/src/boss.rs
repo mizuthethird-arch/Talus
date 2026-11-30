@@ -300,8 +300,7 @@ pub fn parse_boss_definition(content: &str) -> Result<BossDefinition, String> {
 
     phases.sort_by(|a, b| {
         b.health_threshold_percent
-            .partial_cmp(&a.health_threshold_percent)
-            .unwrap()
+            .total_cmp(&a.health_threshold_percent)
     });
 
     let loot_table = LootTable {
