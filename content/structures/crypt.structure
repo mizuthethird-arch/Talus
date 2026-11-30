@@ -1,0 +1,6 @@
+# Dungeon room: sizes are outer dimensions in blocks.
+width = 9
+depth = 9
+height = 5
+chests = 2
+loot_table = minecraft:chests/simple_dungeon
