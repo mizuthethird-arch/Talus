@@ -1420,6 +1420,10 @@ name = "talus-contract"
 version = "0.1.0"
 
 [[package]]
+name = "talus-ops"
+version = "0.1.0"
+
+[[package]]
 name = "talus-parity"
 version = "0.1.0"
 
