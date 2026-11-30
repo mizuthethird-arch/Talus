@@ -110,7 +110,7 @@ fn validate_news(value: &str) -> Result<String, String> {
     Ok(value.to_string())
 }
 
-/** The folder holds one `<version>.manifest` per drop and a `live` pointer file. */
+/** The folder holds one `<version>.manifest` per drop and a `live` pointer, replaced by rename; callers must not apply or roll back concurrently. */
 #[derive(Clone, Debug)]
 pub struct ContentDrops {
     directory: PathBuf,
@@ -145,25 +145,40 @@ impl ContentDrops {
             .transpose()
     }
 
-    pub fn apply(&self, version: u32, _packs: &PackRegistry) -> Result<(), String> {
-        self.manifest(version)?;
+    pub fn apply(&self, version: u32, packs: &PackRegistry) -> Result<(), String> {
+        self.require_packs(version, packs)?;
         let previous = self.pointer()?.current;
+        if previous == Some(version) {
+            return Err("manifest is already live".to_string());
+        }
         self.write_pointer(&LivePointer {
             current: Some(version),
             previous,
         })
     }
 
-    pub fn rollback(&self, _packs: &PackRegistry) -> Result<(), String> {
+    pub fn rollback(&self, packs: &PackRegistry) -> Result<(), String> {
         let version = self
             .pointer()?
             .previous
             .ok_or_else(|| "no previous manifest to roll back to".to_string())?;
-        self.manifest(version)?;
+        self.require_packs(version, packs)?;
         self.write_pointer(&LivePointer {
             current: Some(version),
             previous: None,
         })
+    }
+
+    fn require_packs(&self, version: u32, packs: &PackRegistry) -> Result<(), String> {
+        for (id, pack_version) in self.manifest(version)?.packs {
+            let is_loaded = packs
+                .get(&id)
+                .is_some_and(|pack| pack.manifest.version == pack_version);
+            if !is_loaded {
+                return Err(format!("pack '{id}' version '{pack_version}' is not loaded"));
+            }
+        }
+        Ok(())
     }
 
     fn pointer(&self) -> Result<LivePointer, String> {
@@ -195,7 +210,9 @@ impl ContentDrops {
                 output.push_str(&format!("{key} = {version}\n"));
             }
         }
-        fs::write(self.directory.join("live"), output)
+        let temporary = self.directory.join("live.tmp");
+        fs::write(&temporary, output)
+            .and_then(|()| fs::rename(&temporary, self.directory.join("live")))
             .map_err(|error| format!("failed to write live pointer: {error}"))
     }
 }
