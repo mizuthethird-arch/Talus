@@ -9,17 +9,10 @@ use talus_ops::lease::{Lease, LeaseStore};
 pub struct MockDynamoDbStore {
     rows: Mutex<HashMap<String, Lease>>,
     /** When set, every read waits for the other client, so both decide on the same old row. */
-    read_together: Option<Barrier>,
+    pub read_together: Option<Barrier>,
 }
 
 impl MockDynamoDbStore {
-    pub fn reading_together(clients: usize) -> Self {
-        Self {
-            read_together: Some(Barrier::new(clients)),
-            ..Self::default()
-        }
-    }
-
     pub fn row(&self, world: &str) -> Option<Lease> {
         self.rows.lock().unwrap().get(world).cloned()
     }

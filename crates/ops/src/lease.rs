@@ -1,6 +1,7 @@
 use std::io;
 
 const LEASE_SECONDS: u64 = 60;
+const MAX_NAME_BYTES: usize = 128;
 
 /** One `ops.leases` row; `expires_at` is in Unix seconds. */
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -27,6 +28,12 @@ pub fn acquire(
     holder: &str,
     now: u64,
 ) -> io::Result<Lease> {
+    if ![world, region, holder].into_iter().all(is_valid_name) {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "invalid lease name",
+        ));
+    }
     let current = store.get(world)?;
     if let Some(held) = &current {
         return Err(refused(held));
@@ -43,6 +50,28 @@ pub fn acquire(
         )));
     }
     Ok(lease)
+}
+
+/** Renews before expiry; on any error the server must stop writing the world. */
+pub fn heartbeat(store: &impl LeaseStore, lease: &Lease, now: u64) -> io::Result<Lease> {
+    let renewed = Lease {
+        expires_at: now.saturating_add(LEASE_SECONDS),
+        ..lease.clone()
+    };
+    if now >= lease.expires_at || !store.put_if(&renewed, Some(lease))? {
+        return Err(io::Error::other(format!(
+            "lease for world {} is lost: stop writing",
+            lease.world
+        )));
+    }
+    Ok(renewed)
+}
+
+fn is_valid_name(name: &str) -> bool {
+    (1..=MAX_NAME_BYTES).contains(&name.len())
+        && name
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
 }
 
 fn refused(held: &Lease) -> io::Error {
