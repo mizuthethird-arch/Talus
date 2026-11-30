@@ -1,0 +1,2 @@
+# Weekly backup verification, Mondays 04:00. Paths are for the server host; a failing exit is the alert.
+0 4 * * 1 talus-ops verify /var/lib/talus/mock-s3 /var/lib/talus/warm/snapshots.jsonl /var/tmp/talus-verify
