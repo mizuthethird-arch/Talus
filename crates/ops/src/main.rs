@@ -8,12 +8,14 @@ use std::{fs, io};
 
 use mock_s3::MockS3Store;
 use talus_ops::policy::SaveReason;
-use talus_ops::s3::{download_snapshot, latest_record};
+use talus_ops::retention::apply_retention;
+use talus_ops::s3::{download_snapshot, latest_record, parse_records};
 use talus_ops::snapshot::save_snapshot;
 
 const USAGE: &str =
     "usage: talus-ops save <world-folder> <snapshot-folder> <manual|first-join|populated|idle>
-       talus-ops restore <mock-s3-folder> <snapshots.jsonl> <new-world-folder>";
+       talus-ops restore <mock-s3-folder> <snapshots.jsonl> <new-world-folder>
+       talus-ops retain <mock-s3-folder> <snapshots.jsonl>";
 
 fn main() -> ExitCode {
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
@@ -22,6 +24,7 @@ fn main() -> ExitCode {
         [command, store, records, destination] if command == "restore" => {
             restore(store, Path::new(records), Path::new(destination))
         }
+        [command, store, records] if command == "retain" => retain(store, Path::new(records)),
         _ => usage(),
     }
 }
@@ -65,6 +68,29 @@ fn restore(mock_s3_folder: &OsString, records: &Path, destination: &Path) -> Exi
         }
         Err(error) => {
             eprintln!("restore failed: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn retain(mock_s3_folder: &OsString, records: &Path) -> ExitCode {
+    let store = MockS3Store {
+        root: mock_s3_folder.into(),
+    };
+    let planned = fs::read_to_string(records)
+        .and_then(|text| parse_records(&text))
+        .and_then(|records| apply_retention(&store, &records));
+    match planned {
+        Ok(plan) => {
+            println!(
+                "retention kept {}, expired {}",
+                plan.keep.len(),
+                plan.expire.len()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("retention failed: {error}");
             ExitCode::FAILURE
         }
     }
