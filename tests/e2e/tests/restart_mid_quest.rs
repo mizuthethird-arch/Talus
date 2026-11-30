@@ -13,5 +13,8 @@ fn restart_mid_quest_restores_progress_from_disk() {
 
     assert!(bot.quests(&["journal"]).contains("Kill 3 zombies: 2/3"));
     assert!(bot.kill("zombie"));
-    assert!(bot.quests(&["turnin", "first-hunt"]).contains("Received 50 XP"));
+    assert!(
+        bot.quests(&["turnin", "first-hunt"])
+            .contains("Received 50 XP")
+    );
 }

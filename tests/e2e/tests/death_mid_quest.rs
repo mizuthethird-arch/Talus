@@ -13,10 +13,19 @@ fn death_mid_quest_keeps_progress_and_gives_no_boss_loot() {
     drop(boss);
 
     assert!(bot.quests(&["journal"]).contains("Kill 3 zombies: 2/3"));
-    assert!(bot.quests(&["accept", "first-hunt"]).contains("Quest already active"));
-    assert!(bot.quests(&["turnin", "first-hunt"]).contains("Objectives not complete"));
+    assert!(
+        bot.quests(&["accept", "first-hunt"])
+            .contains("Quest already active")
+    );
+    assert!(
+        bot.quests(&["turnin", "first-hunt"])
+            .contains("Objectives not complete")
+    );
 
     assert_eq!(bot.spawn_boss("crypt-lord").current_health, 100.0);
     assert!(bot.kill("zombie"));
-    assert!(bot.quests(&["turnin", "first-hunt"]).contains("Received 50 XP"));
+    assert!(
+        bot.quests(&["turnin", "first-hunt"])
+            .contains("Received 50 XP")
+    );
 }
