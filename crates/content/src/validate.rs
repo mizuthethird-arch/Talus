@@ -1,66 +1,83 @@
 use std::collections::HashMap;
 use std::fs;
+use std::io::Read;
 use std::path::Path;
 
 use crate::boss::parse_boss_definition;
 use crate::drops::parse_content_manifest;
+use crate::parse_manifest;
 use crate::quest::parse_quest_definition;
 use crate::structure::parse_structure_definition;
-use crate::parse_manifest;
+
+const MAX_FILE_BYTES: u64 = 64 * 1024;
+const MAX_LINES: usize = 200;
+const MAX_ENTRIES: usize = 200;
+const MAX_DEPTH: usize = 4;
+
+const NUMBER: usize = 10;
+const NAME: usize = 64;
+const TEXT: usize = 256;
 
 struct Field {
     key: &'static str,
-    is_list: bool,
+    max_chars: usize,
+    max_count: usize,
 }
 
-const fn single(key: &'static str) -> Field {
+const fn single(key: &'static str, max_chars: usize) -> Field {
+    list(key, max_chars, 1)
+}
+
+const fn list(key: &'static str, max_chars: usize, max_count: usize) -> Field {
     Field {
         key,
-        is_list: false,
+        max_chars,
+        max_count,
     }
 }
 
-const fn list(key: &'static str) -> Field {
-    Field { key, is_list: true }
-}
-
 const PACK_FIELDS: &[Field] = &[
-    single("id"),
-    single("version"),
-    single("name"),
-    single("entry"),
+    single("id", NAME),
+    single("version", NAME),
+    single("name", NAME),
+    single("entry", NAME),
 ];
 
 const QUEST_FIELDS: &[Field] = &[
-    single("id"),
-    single("title"),
-    single("description"),
-    single("reward_xp"),
-    list("objective"),
+    single("id", NAME),
+    single("title", NAME),
+    single("description", TEXT),
+    single("reward_xp", NUMBER),
+    list("objective", TEXT, 16),
 ];
 
 const BOSS_FIELDS: &[Field] = &[
-    single("id"),
-    single("name"),
-    single("base_entity"),
-    single("spawn_title"),
-    single("max_health"),
-    single("loot_rolls"),
-    list("phase"),
-    list("loot"),
+    single("id", NAME),
+    single("name", NAME),
+    single("base_entity", NAME),
+    single("spawn_title", NAME),
+    single("max_health", NUMBER),
+    single("loot_rolls", NUMBER),
+    list("phase", TEXT, 8),
+    list("loot", TEXT, 32),
 ];
 
 const STRUCTURE_FIELDS: &[Field] = &[
-    single("width"),
-    single("depth"),
-    single("height"),
-    single("chests"),
-    single("loot_table"),
+    single("width", NUMBER),
+    single("depth", NUMBER),
+    single("height", NUMBER),
+    single("chests", NUMBER),
+    single("loot_table", NAME),
 ];
 
-const DROP_FIELDS: &[Field] = &[single("version"), single("date"), list("pack"), list("news")];
+const DROP_FIELDS: &[Field] = &[
+    single("version", NUMBER),
+    single("date", NUMBER),
+    list("pack", TEXT, 32),
+    list("news", TEXT, 20),
+];
 
-const POINTER_FIELDS: &[Field] = &[single("current"), single("previous")];
+const POINTER_FIELDS: &[Field] = &[single("current", NUMBER), single("previous", NUMBER)];
 
 type Parser = fn(&str) -> Result<(), String>;
 
@@ -86,17 +103,29 @@ fn schema_for(file_name: &str) -> Option<(&'static [Field], Parser)> {
 /** Returns one line per violation and never echoes file content; an empty list means the pack is valid. */
 pub fn validate_pack(root: &Path) -> Vec<String> {
     let mut violations = Vec::new();
-    validate_directory(root, root, &mut violations);
+    validate_directory(root, root, 0, &mut violations);
     violations
 }
 
-fn validate_directory(root: &Path, directory: &Path, violations: &mut Vec<String>) {
-    let entries = fs::read_dir(directory).and_then(Iterator::collect::<Result<Vec<_>, _>>);
+fn validate_directory(root: &Path, directory: &Path, depth: usize, violations: &mut Vec<String>) {
+    if depth > MAX_DEPTH {
+        violations.push("folders are nested too deeply".to_string());
+        return;
+    }
+    let entries = fs::read_dir(directory).and_then(|entries| {
+        entries
+            .take(MAX_ENTRIES + 1)
+            .collect::<Result<Vec<_>, _>>()
+    });
     let Ok(mut entries) = entries else {
         violations.push("folder cannot be read".to_string());
         return;
     };
-    if entries.is_empty() && directory == root {
+    if entries.len() > MAX_ENTRIES {
+        violations.push("folder has too many entries".to_string());
+        return;
+    }
+    if entries.is_empty() && depth == 0 {
         violations.push("pack is empty".to_string());
     }
     entries.sort_by_key(fs::DirEntry::file_name);
@@ -104,7 +133,7 @@ fn validate_directory(root: &Path, directory: &Path, violations: &mut Vec<String
         let path = entry.path();
         let name = format!("{:?}", path.strip_prefix(root).unwrap_or(&path));
         match entry.file_type() {
-            Ok(kind) if kind.is_dir() => validate_directory(root, &path, violations),
+            Ok(kind) if kind.is_dir() => validate_directory(root, &path, depth + 1, violations),
             Ok(kind) if kind.is_file() => {
                 if let Err(reason) = validate_file(&path) {
                     violations.push(format!("{name}{reason}"));
@@ -121,9 +150,26 @@ fn validate_file(path: &Path) -> Result<(), String> {
         .and_then(|name| name.to_str())
         .and_then(schema_for)
         .ok_or_else(|| ": unknown file type".to_string())?;
-    let text = fs::read_to_string(path).map_err(|_| ": not readable UTF-8 text".to_string())?;
+    let text = read_bounded(path)?;
+    if text.lines().count() > MAX_LINES {
+        return Err(": too many lines".to_string());
+    }
     validate_fields(&text, fields)?;
     parse(&text).map_err(|_| ": invalid values".to_string())
+}
+
+fn read_bounded(path: &Path) -> Result<String, String> {
+    let unreadable = |_| ": not readable UTF-8 text".to_string();
+    let mut text = String::new();
+    fs::File::open(path)
+        .map_err(unreadable)?
+        .take(MAX_FILE_BYTES + 1)
+        .read_to_string(&mut text)
+        .map_err(unreadable)?;
+    if text.len() as u64 > MAX_FILE_BYTES {
+        return Err(": file is too large".to_string());
+    }
+    Ok(text)
 }
 
 fn validate_fields(text: &str, fields: &[Field]) -> Result<(), String> {
@@ -133,17 +179,25 @@ fn validate_fields(text: &str, fields: &[Field]) -> Result<(), String> {
             continue;
         }
         let fail = |reason: &str| format!(" line {}: {reason}", index + 1);
-        let (key, _value) = line
+        let (key, value) = line
             .split_once('=')
             .ok_or_else(|| fail("expected key = value"))?;
         let field = fields
             .iter()
             .find(|field| field.key == key.trim())
             .ok_or_else(|| fail("unknown field"))?;
+        if value.trim().chars().count() > field.max_chars {
+            return Err(fail("value is too long"));
+        }
         let count = counts.entry(field.key).or_default();
         *count += 1;
-        if *count > 1 && !field.is_list {
-            return Err(fail("duplicate field"));
+        if *count > field.max_count {
+            let reason = if field.max_count == 1 {
+                "duplicate field"
+            } else {
+                "too many entries"
+            };
+            return Err(fail(reason));
         }
     }
     Ok(())
