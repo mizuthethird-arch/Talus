@@ -1,0 +1,4 @@
+# Dungeon room: sizes are outer dimensions in blocks.
+width = 9
+depth = 9
+height = 5
