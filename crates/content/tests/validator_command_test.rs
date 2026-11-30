@@ -42,7 +42,13 @@ fn rejects_command_strings_and_server_operators() {
 
 #[test]
 fn rejects_hidden_and_formatting_characters() {
-    for value in ["/\u{200b}op", "a\u{202e}b", "a\u{feff}b", "\u{a7}kx", "a\tb"] {
+    for value in [
+        "/\u{200b}op",
+        "a\u{202e}b",
+        "a\u{feff}b",
+        "\u{a7}kx",
+        "a\tb",
+    ] {
         assert_eq!(
             violations_for("hidden", value),
             ["\"a.quest\" line 3: forbidden character"],

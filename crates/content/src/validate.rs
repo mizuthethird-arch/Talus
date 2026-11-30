@@ -187,11 +187,8 @@ fn validate_directory(root: &Path, directory: &Path, depth: usize, violations: &
         violations.push("folders are nested too deeply".to_string());
         return;
     }
-    let entries = fs::read_dir(directory).and_then(|entries| {
-        entries
-            .take(MAX_ENTRIES + 1)
-            .collect::<Result<Vec<_>, _>>()
-    });
+    let entries = fs::read_dir(directory)
+        .and_then(|entries| entries.take(MAX_ENTRIES + 1).collect::<Result<Vec<_>, _>>());
     let Ok(mut entries) = entries else {
         violations.push("folder cannot be read".to_string());
         return;

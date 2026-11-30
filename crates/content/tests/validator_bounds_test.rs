@@ -36,7 +36,11 @@ fn bounds_every_string() {
     ] {
         let body = format!("{key} = {}\n", "1".repeat(limit + 1));
         let violations = check(&pack(key, &[("a.quest", &body)]));
-        assert_eq!(violations, ["\"a.quest\" line 1: value is too long"], "{key}");
+        assert_eq!(
+            violations,
+            ["\"a.quest\" line 1: value is too long"],
+            "{key}"
+        );
     }
 }
 
@@ -105,8 +109,8 @@ fn rejects_unknown_file_types_and_invalid_content() {
         ("live", "current = 1", ""),
     ] {
         let violations = check(&pack("kinds", &[(name, body)]));
-        let expected: Vec<String> = Some(format!("\"{name}\"{reason}"))
-            .filter(|_| !reason.is_empty())
+        let expected: Vec<String> = (!reason.is_empty())
+            .then(|| format!("\"{name}\"{reason}"))
             .into_iter()
             .collect();
         assert_eq!(violations, expected, "{name} {body}");

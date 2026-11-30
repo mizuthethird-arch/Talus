@@ -11,12 +11,18 @@ fn violations(pack: &str) -> Vec<String> {
 
 #[test]
 fn rejects_an_unknown_field() {
-    assert_eq!(violations("unknown-field"), ["\"typo.boss\" line 3: unknown field"]);
+    assert_eq!(
+        violations("unknown-field"),
+        ["\"typo.boss\" line 3: unknown field"]
+    );
 }
 
 #[test]
 fn rejects_an_oversized_string() {
-    assert_eq!(violations("oversized-string"), ["\"long.quest\" line 2: value is too long"]);
+    assert_eq!(
+        violations("oversized-string"),
+        ["\"long.quest\" line 2: value is too long"]
+    );
 }
 
 #[test]
