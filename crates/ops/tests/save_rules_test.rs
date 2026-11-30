@@ -80,7 +80,7 @@ fn the_command_line_rejects_bad_arguments_and_reports_failures() {
         (vec![], 2),
         (vec!["save", "a", "b"], 2),
         (vec!["save", "a", "b", "whenever"], 2),
-        (vec!["restore", "a", "b", "manual"], 2),
+        (vec!["delete", "a", "b", "manual"], 2),
         (vec!["save", "does-not-exist", "b", "manual"], 1),
     ] {
         let status = Command::new(env!("CARGO_BIN_EXE_talus-ops"))
