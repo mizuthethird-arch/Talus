@@ -58,7 +58,7 @@ impl SeededRandom {
     }
 
     fn stone(&mut self) -> StructureBlock {
-        if self.next() % MOSSY_ONE_IN == 0 {
+        if self.next().is_multiple_of(MOSSY_ONE_IN) {
             StructureBlock::MossyCobblestone
         } else {
             StructureBlock::Cobblestone
@@ -207,9 +207,7 @@ pub fn parse_structure_definition(input: &str) -> Result<StructureDefinition, St
     Ok(definition)
 }
 
-fn take_chest_settings(
-    fields: &mut BTreeMap<&str, &str>,
-) -> Result<Option<ChestSettings>, String> {
+fn take_chest_settings(fields: &mut BTreeMap<&str, &str>) -> Result<Option<ChestSettings>, String> {
     if !fields.contains_key("chests") && !fields.contains_key("loot_table") {
         return Ok(None);
     }

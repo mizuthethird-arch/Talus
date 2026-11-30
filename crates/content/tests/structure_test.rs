@@ -6,8 +6,15 @@ use talus_contract::BlockPos;
 #[test]
 fn a_dungeon_builds_in_a_test_world() {
     let directory = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content/structures");
-    let origin = BlockPos { x: 10, y: 60, z: -20 };
-    let structure = load_structure(&directory, "crypt").unwrap().build(origin, 42).unwrap();
+    let origin = BlockPos {
+        x: 10,
+        y: 60,
+        z: -20,
+    };
+    let structure = load_structure(&directory, "crypt")
+        .unwrap()
+        .build(origin, 42)
+        .unwrap();
 
     let mut world = HashMap::new();
     for (position, block) in structure.blocks() {
