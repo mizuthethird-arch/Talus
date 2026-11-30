@@ -35,7 +35,7 @@ pub fn acquire(
         ));
     }
     let current = store.get(world)?;
-    if let Some(held) = &current {
+    if let Some(held) = current.as_ref().filter(|held| now < held.expires_at) {
         return Err(refused(held));
     }
     let lease = Lease {
