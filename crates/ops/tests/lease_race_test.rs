@@ -1,17 +1,13 @@
 mod mock_dynamodb;
 
 use mock_dynamodb::MockDynamoDbStore;
-use std::sync::Barrier;
 use std::thread;
 use talus_ops::lease::acquire;
 
 #[test]
 fn two_clients_starting_at_once_get_exactly_one_lease() {
     for _ in 0..100 {
-        let store = MockDynamoDbStore {
-            read_together: Some(Barrier::new(2)),
-            ..Default::default()
-        };
+        let store = MockDynamoDbStore::reading_together(2);
         let results = thread::scope(|scope| {
             ["server-a", "server-b"]
                 .map(|holder| {
