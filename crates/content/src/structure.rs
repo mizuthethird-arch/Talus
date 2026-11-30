@@ -7,13 +7,31 @@ use talus_contract::BlockPos;
 
 const SIDE_RANGE: RangeInclusive<i32> = 5..=16;
 const HEIGHT_RANGE: RangeInclusive<i32> = 4..=8;
+const CHEST_RANGE: RangeInclusive<i32> = 1..=4;
 const MOSSY_ONE_IN: u64 = 4;
+
+pub const VANILLA_CHEST_LOOT_TABLES: [&str; 5] = [
+    "minecraft:chests/abandoned_mineshaft",
+    "minecraft:chests/desert_pyramid",
+    "minecraft:chests/jungle_temple",
+    "minecraft:chests/simple_dungeon",
+    "minecraft:chests/stronghold_corridor",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StructureBlock {
     Air,
     Cobblestone,
     MossyCobblestone,
+    Chest,
+}
+
+/** The host is expected to store the table and seed on the chest so vanilla rules fill it when first opened. */
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LootChest {
+    pub position: BlockPos,
+    pub loot_table: &'static str,
+    pub loot_seed: u64,
 }
 
 impl StructureBlock {
@@ -22,6 +40,7 @@ impl StructureBlock {
             Self::Air => "minecraft:air",
             Self::Cobblestone => "minecraft:cobblestone",
             Self::MossyCobblestone => "minecraft:mossy_cobblestone",
+            Self::Chest => "minecraft:chest",
         }
     }
 }
@@ -53,9 +72,14 @@ type Offset = (i32, i32, i32);
 pub struct Structure {
     origin: BlockPos,
     blocks: BTreeMap<Offset, StructureBlock>,
+    chests: Vec<LootChest>,
 }
 
 impl Structure {
+    pub fn chests(&self) -> &[LootChest] {
+        &self.chests
+    }
+
     pub fn blocks(&self) -> impl Iterator<Item = (BlockPos, StructureBlock)> + '_ {
         self.blocks
             .iter()
@@ -87,6 +111,13 @@ pub struct StructureDefinition {
     width: i32,
     depth: i32,
     height: i32,
+    loot: Option<ChestSettings>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct ChestSettings {
+    count: i32,
+    loot_table: &'static str,
 }
 
 impl StructureDefinition {
@@ -103,6 +134,7 @@ impl StructureDefinition {
         let mut structure = Structure {
             origin,
             blocks: BTreeMap::new(),
+            chests: Vec::new(),
         };
         structure.fill((0, 0, 0), (last_x, last_y, last_z), || random.stone());
         structure.fill((1, 1, 1), (last_x - 1, last_y - 1, last_z - 1), || {
@@ -112,7 +144,40 @@ impl StructureDefinition {
         structure.fill((door_x, 1, last_z), (door_x, 2, last_z), || {
             StructureBlock::Air
         });
+        if let Some(loot) = self.loot {
+            self.place_chests(&mut structure, loot, &mut random);
+        }
         Ok(structure)
+    }
+
+    fn place_chests(
+        &self,
+        structure: &mut Structure,
+        loot: ChestSettings,
+        random: &mut SeededRandom,
+    ) {
+        let mut spots = self.wall_spots();
+        for _ in 0..loot.count {
+            let index = (random.next() % spots.len() as u64) as usize;
+            let offset = spots.remove(index);
+            structure.blocks.insert(offset, StructureBlock::Chest);
+            structure.chests.push(LootChest {
+                position: structure.position(offset),
+                loot_table: loot.loot_table,
+                loot_seed: random.next(),
+            });
+        }
+    }
+
+    /** Floor cells touching a wall, except the one just inside the doorway. */
+    fn wall_spots(&self) -> Vec<Offset> {
+        let (last_x, last_z) = (self.width - 2, self.depth - 2);
+        let doorstep = (self.width / 2, 1, last_z);
+        (1..=last_x)
+            .flat_map(|x| (1..=last_z).map(move |z| (x, 1, z)))
+            .filter(|&(x, _, z)| x == 1 || x == last_x || z == 1 || z == last_z)
+            .filter(|spot| *spot != doorstep)
+            .collect()
     }
 }
 
@@ -129,7 +194,9 @@ pub fn parse_structure_definition(input: &str) -> Result<StructureDefinition, St
             return Err("duplicate structure field".to_string());
         }
     }
+    let loot = take_chest_settings(&mut fields)?;
     let definition = StructureDefinition {
+        loot,
         width: take_size(&mut fields, "width", SIDE_RANGE)?,
         depth: take_size(&mut fields, "depth", SIDE_RANGE)?,
         height: take_size(&mut fields, "height", HEIGHT_RANGE)?,
@@ -138,6 +205,24 @@ pub fn parse_structure_definition(input: &str) -> Result<StructureDefinition, St
         return Err("unknown structure field".to_string());
     }
     Ok(definition)
+}
+
+fn take_chest_settings(
+    fields: &mut BTreeMap<&str, &str>,
+) -> Result<Option<ChestSettings>, String> {
+    if !fields.contains_key("chests") && !fields.contains_key("loot_table") {
+        return Ok(None);
+    }
+    let count = take_size(fields, "chests", CHEST_RANGE)?;
+    let loot_table = fields
+        .remove("loot_table")
+        .and_then(|name| {
+            VANILLA_CHEST_LOOT_TABLES
+                .into_iter()
+                .find(|table| *table == name)
+        })
+        .ok_or_else(|| "loot_table is missing or not an allowed chest table".to_string())?;
+    Ok(Some(ChestSettings { count, loot_table }))
 }
 
 fn take_size(
