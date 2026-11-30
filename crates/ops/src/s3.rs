@@ -2,6 +2,8 @@ use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::Path;
 
+use serde::Deserialize;
+
 use crate::manifest::{Manifest, hash_file, hash_text};
 use crate::snapshot::SaveRecord;
 
@@ -16,7 +18,8 @@ pub trait ObjectStore {
 }
 
 /** One `ops.snapshots` row: `checksum` is the SHA-256 of the manifest and `size` is the total file bytes. */
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct SnapshotRecord {
     pub id: String,
     pub s3_key: String,
@@ -46,6 +49,22 @@ fn prefix_for(snapshot_id: &str) -> io::Result<String> {
         return Err(invalid_data("invalid snapshot id"));
     }
     Ok(format!("snapshots/{snapshot_id}/"))
+}
+
+/** Reads `snapshots.jsonl`; one bad row rejects all of it, so an older snapshot is never picked by mistake. */
+pub fn latest_record(text: &str) -> io::Result<SnapshotRecord> {
+    let mut latest: Option<(u128, SnapshotRecord)> = None;
+    for line in text.lines() {
+        let invalid = || invalid_data("invalid snapshot record");
+        let record: SnapshotRecord = serde_json::from_str(line).map_err(|_| invalid())?;
+        let saved_at: u128 = record.id.parse().map_err(|_| invalid())?;
+        if latest.as_ref().is_none_or(|(newest, _)| saved_at > *newest) {
+            latest = Some((saved_at, record));
+        }
+    }
+    latest
+        .map(|(_, record)| record)
+        .ok_or_else(|| invalid_data("no snapshot records"))
 }
 
 /**
@@ -148,7 +167,9 @@ fn download_files(
         }
         store.get(&format!("{}files/{path}", record.s3_key), &target)?;
         if hash_file(&target)? != (entry.sha256.clone(), entry.size) {
-            return Err(invalid_data("downloaded file does not match the manifest"));
+            return Err(invalid_data(&format!(
+                "downloaded file does not match the manifest: {path}"
+            )));
         }
     }
     Ok(())
