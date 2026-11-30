@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Fails when any content pack is invalid. Usage: tools/check-content [pack-folder...] (repo-relative; default: content)
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+if [ "$#" -eq 0 ]; then
+  set -- content
+fi
+
+MSYS_NO_PATHCONV=1 docker run --rm \
+  -v "$(pwd -W 2>/dev/null || pwd)":/work -w /work \
+  -e CARGO_TARGET_DIR=/tmp/target \
+  rust:1.97-bookworm@sha256:0e2bcaef56d041a486784e54104a81aebe0da44bd03019bd70bc0401e42e4a97 \
+  cargo run -q --locked -p talus-content --bin validate-content -- "$@"

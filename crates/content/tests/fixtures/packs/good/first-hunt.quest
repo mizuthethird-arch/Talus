@@ -1,0 +1,5 @@
+id = first-hunt
+title = First Hunt
+description = Slay 3 zombies to prove your skill.
+reward_xp = 50
+objective = kill:zombie:3:Kill 3 zombies
