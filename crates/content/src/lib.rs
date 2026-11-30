@@ -10,6 +10,7 @@ pub mod loot;
 pub mod lore;
 pub mod quest;
 pub mod structure;
+pub mod validate;
 
 pub use boss::{
     BossBarColor, BossBarDivision, BossBarView, BossDefinition, BossInstance, BossPhase, BossStore,
