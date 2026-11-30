@@ -1,7 +1,7 @@
 //! Scripted bot that drives the content crate through its plugin commands, without a live server.
 
 use std::cell::RefCell;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use talus_content::{
     BossInstance, BossStore, PackRegistry, QuestProgressEvent, QuestStore, QuestsPlugin,
@@ -55,6 +55,27 @@ impl BotSession {
             registry,
             bosses,
         }
+    }
+
+    /** Saves quest progress to disk, discards all in-memory state, and boots again from that file. */
+    pub fn restart(self, save_file: &Path) -> Self {
+        let progress = self
+            .store
+            .lock()
+            .expect("quest store lock")
+            .serialize_progress();
+        std::fs::write(save_file, progress).expect("progress must save");
+        drop(self);
+
+        let rebooted = Self::start();
+        let saved = std::fs::read_to_string(save_file).expect("progress must load");
+        rebooted
+            .store
+            .lock()
+            .expect("quest store lock")
+            .deserialize_progress(&saved)
+            .expect("saved progress must parse");
+        rebooted
     }
 
     /** Runs `/quests` and returns every reply, one per line. */
