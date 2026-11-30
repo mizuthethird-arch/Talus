@@ -5,3 +5,4 @@ edition = "2024"
 rust-version = "1.97"
 
 [dependencies]
+sha2 = "0.10"
