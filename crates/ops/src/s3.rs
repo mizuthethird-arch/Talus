@@ -39,12 +39,12 @@ impl SnapshotRecord {
     }
 }
 
-fn invalid_data(reason: &str) -> io::Error {
+pub(crate) fn invalid_data(reason: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, reason)
 }
 
 /** Snapshot ids become folder names and object keys, so only digits are accepted. */
-fn prefix_for(snapshot_id: &str) -> io::Result<String> {
+pub(crate) fn prefix_for(snapshot_id: &str) -> io::Result<String> {
     if snapshot_id.is_empty() || !snapshot_id.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(invalid_data("invalid snapshot id"));
     }
@@ -52,12 +52,19 @@ fn prefix_for(snapshot_id: &str) -> io::Result<String> {
 }
 
 /** Reads `snapshots.jsonl`; one bad row rejects all of it, so an older snapshot is never picked by mistake. */
+pub fn parse_records(text: &str) -> io::Result<Vec<SnapshotRecord>> {
+    text.lines()
+        .map(|line| serde_json::from_str(line).map_err(|_| invalid_data("invalid snapshot record")))
+        .collect()
+}
+
 pub fn latest_record(text: &str) -> io::Result<SnapshotRecord> {
     let mut latest: Option<(u128, SnapshotRecord)> = None;
-    for line in text.lines() {
-        let invalid = || invalid_data("invalid snapshot record");
-        let record: SnapshotRecord = serde_json::from_str(line).map_err(|_| invalid())?;
-        let saved_at: u128 = record.id.parse().map_err(|_| invalid())?;
+    for record in parse_records(text)? {
+        let saved_at: u128 = record
+            .id
+            .parse()
+            .map_err(|_| invalid_data("invalid snapshot record"))?;
         if latest.as_ref().is_none_or(|(newest, _)| saved_at > *newest) {
             latest = Some((saved_at, record));
         }
