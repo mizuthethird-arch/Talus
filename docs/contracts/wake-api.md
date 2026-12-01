@@ -118,3 +118,33 @@ Requests a graceful server drain, world save, lease release, and stop.
 | `state` | `string` | `"draining"` while stopping, or `"stopped"` if already stopped. |
 | `lease_released` | `boolean` | `true` once the world lease has been released; `false` while draining. |
 | `grace_seconds` | `integer` | Applied drain window in seconds (`0..=300`). |
+
+## Error model
+
+All non-2xx responses return a generic JSON error envelope containing only allowlisted fields (no stack traces, internal file paths, or secret values).
+
+```json
+{
+  "error": {
+    "code": "WAKING",
+    "message": "Server is waking up; retry shortly.",
+    "retryable": true,
+    "retry_after_seconds": 5
+  }
+}
+```
+
+| Condition | Error code | HTTP status | Retryable | Front-door behavior |
+|---|---|---|---|---|
+| Waking | `WAKING` | `503 Service Unavailable` | `true` | Hold the client and poll `GET /v1/wake/status` after `retry_after_seconds`. |
+| At capacity | `AT_CAPACITY` | `503 Service Unavailable` | `true` | Disconnect with a generic "server is full" message (`15` player cap reached). |
+| Denied | `DENIED` | `403 Forbidden` | `false` | Fail closed on bad token, missing role, or non-whitelisted player with a generic denial message. |
+| Boot failed | `BOOT_FAILED` | `502 Bad Gateway` | `false` | Disconnect with a player-readable wake-failed status instead of hanging (SG-3); details go to server logs only. |
+
+| Field | Type | Meaning |
+|---|---|---|
+| `error.code` | `string` | Stable machine code: `WAKING`, `AT_CAPACITY`, `DENIED`, or `BOOT_FAILED`. |
+| `error.message` | `string` | Generic human-readable message safe to surface in logs or status text. |
+| `error.retryable` | `boolean` | Whether the front door should retry or poll. |
+| `error.retry_after_seconds` | `integer \| null` | Suggested wait in seconds when `retryable` is `true`, otherwise `null`. |
+
