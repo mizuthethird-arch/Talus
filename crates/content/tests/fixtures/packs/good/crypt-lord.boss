@@ -1,0 +1,10 @@
+id = crypt-lord
+name = Crypt Lord Malakar
+base_entity = zombie
+spawn_title = Crypt Lord Awoken!
+max_health = 100.0
+loot_rolls = 1
+phase = 1:Phase 1 - Melee:1.0:purple:none
+phase = 2:Phase 2 - Frenzy:0.5:red:6
+loot = minecraft:iron_ingot:2:5:1.0
+loot = minecraft:diamond:1:1:1.0

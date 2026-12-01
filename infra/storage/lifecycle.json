@@ -1,0 +1,11 @@
+{
+  "Rules": [
+    {
+      "ID": "delete-expired-snapshots",
+      "Status": "Enabled",
+      "Filter": { "Tag": { "Key": "talus-retention", "Value": "expired" } },
+      "Expiration": { "Days": 1 },
+      "NoncurrentVersionExpiration": { "NoncurrentDays": 1 }
+    }
+  ]
+}

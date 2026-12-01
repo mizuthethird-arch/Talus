@@ -1,0 +1,13 @@
+[package]
+name = "talus-bot"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+
+[dependencies]
+pumpkin-protocol = { path = "../../pumpkin/crates/pumpkin-protocol" }
+pumpkin-data = { path = "../../pumpkin/crates/pumpkin-data" }
+pumpkin-util = { path = "../../pumpkin/crates/pumpkin-util" }
+uuid = "1"
+flate2 = "1"

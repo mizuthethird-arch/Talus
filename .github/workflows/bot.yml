@@ -1,0 +1,45 @@
+name: bot
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          submodules: true
+      - name: Start the game server
+        working-directory: docker-workspace
+        env:
+          TALUS_ONLINE_MODE: "false"
+          TALUS_ENCRYPTION: "false"
+          TALUS_WHITELIST: "false"
+          TALUS_GAMEMODE: Creative
+          TALUS_SPAWN_PROTECTION: "0"
+        run: |
+          docker compose up -d --build
+          for attempt in $(seq 1 60); do
+            if docker compose exec -T pumpkin nc -z 127.0.0.1 25565; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose logs --tail 100
+          exit 1
+      - name: Run the bot in Docker on the compose network
+        run: |
+          docker run --rm --network talus_default \
+            -v "$PWD":/work -w /work \
+            -e CARGO_TARGET_DIR=/target \
+            rust:1.97-bookworm@sha256:0e2bcaef56d041a486784e54104a81aebe0da44bd03019bd70bc0401e42e4a97 \
+            cargo run -q -p talus-bot -- pumpkin 25565
+      - name: Stop the game server
+        if: always()
+        working-directory: docker-workspace
+        run: docker compose down

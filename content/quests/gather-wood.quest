@@ -1,0 +1,5 @@
+id = gather-wood
+title = Forest Forager
+description = Collect 5 oak logs.
+reward_xp = 30
+objective = pickup:oak_log:5:Collect 5 oak logs

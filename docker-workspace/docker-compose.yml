@@ -1,0 +1,54 @@
+name: talus
+
+services:
+  pumpkin:
+    build:
+      context: ../pumpkin
+      args:
+        PUMPKIN_TAG: "0.2.2+26.3-26.60"
+        TALUS_PUMPKIN_COMMIT: "e0297f1f02c7004dd9b45ae882f9f793d90dc40b"
+        TALUS_MINECRAFT_VERSION: "26.3"
+        TALUS_MC_PROTOCOL: "777"
+    image: talus-pumpkin:0.2.2-26.3-26.60
+    entrypoint: ["/bin/bash", "/entrypoint.sh"]
+    environment:
+      TALUS_MOTD: ${TALUS_MOTD:-Talus\nA private survival world}
+      TALUS_DIFFICULTY: ${TALUS_DIFFICULTY:-Normal}
+      TALUS_GAMEMODE: ${TALUS_GAMEMODE:-Survival}
+      TALUS_ONLINE_MODE: ${TALUS_ONLINE_MODE:-true}
+      TALUS_ENCRYPTION: ${TALUS_ENCRYPTION:-true}
+      TALUS_VIEW_DISTANCE: ${TALUS_VIEW_DISTANCE:-16}
+      TALUS_MAX_PLAYERS: ${TALUS_MAX_PLAYERS:-15}
+      TALUS_WHITELIST: ${TALUS_WHITELIST:-true}
+      TALUS_SPAWN_PROTECTION: ${TALUS_SPAWN_PROTECTION:-16}
+      TALUS_LOG_LEVEL: ${TALUS_LOG_LEVEL:-info}
+    ports:
+      - "25565:25565"
+    volumes:
+      - talus-world:/pumpkin
+      - ./entrypoint.sh:/entrypoint.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 25565 || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 90s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    user: "2613:2613"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    restart: unless-stopped
+    stdin_open: true
+    tty: true
+
+volumes:
+  talus-world:
