@@ -662,3 +662,25 @@ fn parse_chunk_data(payload: &[u8], blocks: &mut HashMap<(i32, i32, i32), i32>) 
     }
     Ok(())
 }
+
+fn parse_health(_metadata: &[u8]) -> Option<f32> {
+    None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parse_health;
+
+    #[test]
+    fn health_metadata_entry_is_read() {
+        assert_eq!(parse_health(&[9, 3, 0x41, 0xA0, 0, 0, 0xFF]), Some(20.0));
+    }
+
+    #[test]
+    fn health_is_found_after_other_entries() {
+        assert_eq!(
+            parse_health(&[0, 0, 0, 9, 3, 0x40, 0x00, 0, 0, 0xFF]),
+            Some(2.0)
+        );
+    }
+}
