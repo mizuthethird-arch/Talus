@@ -1,10 +1,20 @@
 pub fn melee_damage(
-    _cause: &str,
-    _attack_damage: f64,
-    _sharpness_level: u32,
-    _strength_amplifier: Option<u8>,
+    cause: &str,
+    attack_damage: f64,
+    sharpness_level: u32,
+    strength_amplifier: Option<u8>,
 ) -> Option<f32> {
-    None
+    let name = cause.strip_prefix("minecraft:").unwrap_or(cause);
+    if name != "player_attack" {
+        return None;
+    }
+    let sharpness = if sharpness_level == 0 {
+        0.0
+    } else {
+        1.0 + 0.5 * f64::from(sharpness_level - 1)
+    };
+    let strength = strength_amplifier.map_or(0.0, |amplifier| 3.0 * (f64::from(amplifier) + 1.0));
+    Some((attack_damage + sharpness + strength) as f32)
 }
 
 #[cfg(test)]
@@ -18,7 +28,10 @@ mod tests {
 
     #[test]
     fn namespaced_player_attack_uses_full_attack_damage() {
-        assert_eq!(melee_damage("minecraft:player_attack", 7.0, 0, None), Some(7.0));
+        assert_eq!(
+            melee_damage("minecraft:player_attack", 7.0, 0, None),
+            Some(7.0)
+        );
     }
 
     #[test]
@@ -48,8 +61,10 @@ mod plugin {
     use super::melee_damage;
     use pumpkin_plugin_api_v0_2::{
         Attribute, Context, EntityType, Plugin, PluginMetadata, Result, Server,
+        enchantments_wit::Enchantment,
         events::{EntityDamageByEntityEvent, EventHandler, EventPriority, EventRef},
         register_plugin,
+        wit::pumpkin::plugin::status_effect::StatusEffectType,
     };
 
     struct CombatPlugin;
@@ -99,7 +114,24 @@ mod plugin {
                     return;
                 };
                 let base = living.get_attribute_value(Attribute::AttackDamage);
-                if let Some(damage) = melee_damage(&data.cause, base) {
+                let sharpness_level = match server.get_player_by_uuid(attacker.get_uuid()) {
+                    Some(player) => match player.get_inventory().get_main_hand() {
+                        Some(stack) => stack
+                            .get_enchantments()
+                            .await
+                            .iter()
+                            .find(|value| value.enchantment == Enchantment::Sharpness)
+                            .map_or(0, |value| value.level),
+                        None => 0,
+                    },
+                    None => 0,
+                };
+                let strength_amplifier = living
+                    .get_effect(StatusEffectType::Strength)
+                    .map(|effect| effect.amplifier);
+                if let Some(damage) =
+                    melee_damage(&data.cause, base, sharpness_level, strength_amplifier)
+                {
                     let _ = event.update(|hit| hit.damage = damage);
                 }
                 return;
