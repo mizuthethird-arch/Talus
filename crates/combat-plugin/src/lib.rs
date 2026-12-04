@@ -1,9 +1,33 @@
+const BAR_SEGMENTS: usize = 10;
+
 pub fn health_bar(current: f32, max: f32) -> String {
-    String::new()
+    let max = max.max(0.0);
+    let current = current.clamp(0.0, max);
+    let filled = if max == 0.0 {
+        0
+    } else {
+        ((current / max) * BAR_SEGMENTS as f32).ceil() as usize
+    };
+    format!(
+        "{}{} {}/{}",
+        "■".repeat(filled),
+        "□".repeat(BAR_SEGMENTS - filled),
+        one_decimal(current),
+        one_decimal(max)
+    )
 }
 
 pub fn damage_text(damage: f32) -> String {
-    String::new()
+    format!("-{}", one_decimal(damage.max(0.0)))
+}
+
+fn one_decimal(value: f32) -> String {
+    let rounded = (value * 10.0).round() / 10.0;
+    if rounded.fract() == 0.0 {
+        format!("{rounded:.0}")
+    } else {
+        format!("{rounded:.1}")
+    }
 }
 
 pub fn victim_bonus(level: u32, in_tag: bool) -> f64 {
@@ -155,15 +179,20 @@ mod tests {
 
 #[cfg(target_family = "wasm")]
 mod plugin {
-    use super::{entity_name, melee_damage, victim_bonus};
+    use super::{damage_text, entity_name, health_bar, melee_damage, victim_bonus};
     use pumpkin_plugin_api_v0_2::{
-        Attribute, Context, EntityType, Plugin, PluginMetadata, Result, Server,
+        Attribute, BillboardMode, Context, EntityDisplayExt, EntityType, Plugin, PluginMetadata,
+        Result, Server, TextComponent, TextDisplayEntityExt,
         enchantments_wit::Enchantment,
         events::{EntityDamageByEntityEvent, EventHandler, EventPriority, EventRef},
-        register_plugin,
+        register_plugin, scheduler,
+        uuid::Uuid,
         wit::pumpkin::plugin::status_effect::StatusEffectType,
         world as world_api,
     };
+
+    const DAMAGE_NUMBER_TICKS: u64 = 20;
+    const DAMAGE_NUMBER_HEIGHT: f64 = 2.0;
 
     struct CombatPlugin;
 
@@ -251,6 +280,65 @@ mod plugin {
                 ) {
                     let _ = event.update(|hit| hit.damage = damage);
                 }
+                let victim_id = data.entity_id;
+                let attacker_uuid = attacker.get_uuid();
+                let health_before = world
+                    .get_entity_by_id(victim_id)
+                    .and_then(|victim| victim.as_living())
+                    .map(|victim| victim.get_health());
+                if let Some(before) = health_before {
+                    scheduler::schedule_delayed_task(1, move |server| async move {
+                        show_hit(server, victim_id, attacker_uuid, before).await;
+                    });
+                }
+                return;
+            }
+        }
+    }
+
+    /// Runs one tick after the hit so it reads the health left after armor and other reductions.
+    async fn show_hit(server: Server, victim_id: i32, attacker_uuid: Uuid, before: f32) {
+        for world in server.get_all_worlds() {
+            let Some(victim) = world.get_entity_by_id(victim_id) else {
+                continue;
+            };
+            let Some(living) = victim.as_living() else {
+                return;
+            };
+            let current = living.get_health();
+            if let Some(player) = server.get_player_by_uuid(attacker_uuid) {
+                player.show_actionbar(TextComponent::text(&health_bar(
+                    current,
+                    living.get_max_health(),
+                )));
+            }
+            let dealt = before - current;
+            if dealt <= 0.0 {
+                return;
+            }
+            let (x, y, z) = victim.get_position();
+            let number = world
+                .spawn_entity(EntityType::TextDisplay, (x, y + DAMAGE_NUMBER_HEIGHT, z))
+                .await;
+            if let Some(text) = number.as_text_display() {
+                text.set_plain_text(&damage_text(dealt));
+                text.get_display().set_billboard(BillboardMode::Center);
+            }
+            let Ok(number_id) = i32::try_from(number.get_id()) else {
+                number.remove();
+                return;
+            };
+            scheduler::schedule_delayed_task(DAMAGE_NUMBER_TICKS, move |server| async move {
+                remove_entity(&server, number_id);
+            });
+            return;
+        }
+    }
+
+    fn remove_entity(server: &Server, entity_id: i32) {
+        for world in server.get_all_worlds() {
+            if let Some(entity) = world.get_entity_by_id(entity_id) {
+                entity.remove();
                 return;
             }
         }
