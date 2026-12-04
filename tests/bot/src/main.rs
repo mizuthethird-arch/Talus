@@ -16,8 +16,7 @@ use pumpkin_protocol::java::client::config::{CConfigDisconnect, CFinishConfig, C
 use pumpkin_protocol::java::client::login::{CLoginDisconnect, CLoginSuccess, CSetCompression};
 use pumpkin_protocol::java::client::play::{
     CBlockUpdate, CChunkData, CKeepAlive as CPlayKeepAlive, CLogin as CJoinGame, CMultiBlockUpdate,
-    CPlayDisconnect, CPlayerPosition,
-    CSetEntityMetadata, CSpawnEntity,
+    CPlayDisconnect, CPlayerPosition, CSetEntityMetadata, CSpawnEntity,
 };
 use pumpkin_protocol::java::packet_encoder::serialize_packet;
 use pumpkin_protocol::java::server::config::{
@@ -41,6 +40,7 @@ const VERSION: JavaMinecraftVersion = JavaMinecraftVersion::V_26_3;
 const BOT_UUID: Uuid = Uuid::from_u128(0x7461_6c75_7300_0000_0000_0000_0000_00b0);
 const ON_GROUND: u8 = 0x01;
 const ZOMBIE_MAX_HEALTH: f32 = 20.0;
+const FRAME_TIMEOUT: Duration = Duration::from_secs(5);
 
 struct Bot {
     stream: TcpStream,
@@ -429,8 +429,19 @@ fn perform_actions(
     Ok(())
 }
 
+/// Waits for a frame within the stream's read timeout, then reads the rest of it without one so a timeout never splits a frame.
 fn read_frame(stream: &mut TcpStream) -> io::Result<Vec<u8>> {
-    let length = read_varint(stream)?;
+    let mut first = [0u8; 1];
+    stream.read_exact(&mut first)?;
+    let wait_timeout = stream.read_timeout()?;
+    stream.set_read_timeout(Some(FRAME_TIMEOUT))?;
+    let frame = read_frame_rest(stream, first[0]);
+    stream.set_read_timeout(wait_timeout)?;
+    frame
+}
+
+fn read_frame_rest(stream: &mut TcpStream, first: u8) -> io::Result<Vec<u8>> {
+    let length = read_varint(&mut [first].as_slice().chain(&mut *stream))?;
     if length < 0 || length as usize > 16 * 1024 * 1024 {
         return Err(io::Error::other(format!("bad packet length {length}")));
     }
@@ -735,8 +746,8 @@ fn attack_scenario(bot: &mut Bot, spawn: Vector3<f64>) -> Result<(), String> {
             .map_err(|error| format!("spawn wait failed: {error}"))?;
         if id == CSpawnEntity::to_id(VERSION) {
             let mut slice = &payload[..];
-            let spawned =
-                CSpawnEntity::read_packet_data(&mut slice, &VERSION).map_err(|error| error.to_string())?;
+            let spawned = CSpawnEntity::read_packet_data(&mut slice, &VERSION)
+                .map_err(|error| error.to_string())?;
             if spawned.r#type.0 == zombie_type {
                 zombie = Some(spawned.entity_id.0);
             }
@@ -856,7 +867,9 @@ mod tests {
             server.write_all(&[3, 4]).unwrap();
         });
         let mut client = TcpStream::connect(address).unwrap();
-        client.set_read_timeout(Some(Duration::from_millis(50))).unwrap();
+        client
+            .set_read_timeout(Some(Duration::from_millis(50)))
+            .unwrap();
         assert_eq!(read_frame(&mut client).unwrap(), vec![1, 2, 3, 4]);
         writer.join().unwrap();
     }
