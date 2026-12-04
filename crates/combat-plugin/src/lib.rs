@@ -1,5 +1,6 @@
-pub fn melee_damage(_cause: &str, _attack_damage: f64) -> Option<f32> {
-    None
+pub fn melee_damage(cause: &str, attack_damage: f64) -> Option<f32> {
+    let name = cause.strip_prefix("minecraft:").unwrap_or(cause);
+    (name == "player_attack").then_some(attack_damage as f32)
 }
 
 #[cfg(test)]
