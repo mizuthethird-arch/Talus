@@ -1,9 +1,23 @@
-pub fn victim_bonus(_level: u32, _in_tag: bool) -> f64 {
-    0.0
+pub fn victim_bonus(level: u32, in_tag: bool) -> f64 {
+    if level == 0 || !in_tag {
+        return 0.0;
+    }
+    2.5 * f64::from(level)
 }
 
-pub fn entity_name(_debug_name: &str) -> String {
-    String::new()
+pub fn entity_name(debug_name: &str) -> String {
+    let mut name = String::new();
+    for (index, character) in debug_name.chars().enumerate() {
+        if character.is_ascii_uppercase() {
+            if index > 0 {
+                name.push('_');
+            }
+            name.push(character.to_ascii_lowercase());
+        } else {
+            name.push(character);
+        }
+    }
+    name
 }
 
 pub fn melee_damage(
@@ -87,13 +101,14 @@ mod tests {
 
 #[cfg(target_family = "wasm")]
 mod plugin {
-    use super::melee_damage;
+    use super::{entity_name, melee_damage, victim_bonus};
     use pumpkin_plugin_api_v0_2::{
         Attribute, Context, EntityType, Plugin, PluginMetadata, Result, Server,
         enchantments_wit::Enchantment,
         events::{EntityDamageByEntityEvent, EventHandler, EventPriority, EventRef},
         register_plugin,
         wit::pumpkin::plugin::status_effect::StatusEffectType,
+        world as world_api,
     };
 
     struct CombatPlugin;
@@ -143,24 +158,43 @@ mod plugin {
                     return;
                 };
                 let base = living.get_attribute_value(Attribute::AttackDamage);
-                let sharpness_level = match server.get_player_by_uuid(attacker.get_uuid()) {
+                let enchantments = match server.get_player_by_uuid(attacker.get_uuid()) {
                     Some(player) => match player.get_inventory().get_main_hand() {
-                        Some(stack) => stack
-                            .get_enchantments()
-                            .await
-                            .iter()
-                            .find(|value| value.enchantment == Enchantment::Sharpness)
-                            .map_or(0, |value| value.level),
-                        None => 0,
+                        Some(stack) => stack.get_enchantments().await,
+                        None => Vec::new(),
                     },
-                    None => 0,
+                    None => Vec::new(),
                 };
+                let level_of = |wanted: Enchantment| {
+                    enchantments
+                        .iter()
+                        .find(|value| value.enchantment == wanted)
+                        .map_or(0, |value| value.level)
+                };
+                let victim_name = world
+                    .get_entity_by_id(data.entity_id)
+                    .map(|victim| entity_name(&format!("{:?}", victim.get_type())))
+                    .unwrap_or_default();
+                let in_tag = |tag: &str| world_api::is_entity_type_in_tag(&victim_name, tag);
+                let victim_total = victim_bonus(
+                    level_of(Enchantment::Smite),
+                    in_tag("#minecraft:sensitive_to_smite"),
+                ) + victim_bonus(
+                    level_of(Enchantment::BaneOfArthropods),
+                    in_tag("#minecraft:sensitive_to_bane_of_arthropods"),
+                ) + victim_bonus(
+                    level_of(Enchantment::Impaling),
+                    in_tag("#minecraft:sensitive_to_impaling"),
+                );
                 let strength_amplifier = living
                     .get_effect(StatusEffectType::Strength)
                     .map(|effect| effect.amplifier);
-                if let Some(damage) =
-                    melee_damage(&data.cause, base, sharpness_level, strength_amplifier)
-                {
+                if let Some(damage) = melee_damage(
+                    &data.cause,
+                    base + victim_total,
+                    level_of(Enchantment::Sharpness),
+                    strength_amplifier,
+                ) {
                     let _ = event.update(|hit| hit.damage = damage);
                 }
                 return;
