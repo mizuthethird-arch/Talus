@@ -1,3 +1,11 @@
+pub fn victim_bonus(_level: u32, _in_tag: bool) -> f64 {
+    0.0
+}
+
+pub fn entity_name(_debug_name: &str) -> String {
+    String::new()
+}
+
 pub fn melee_damage(
     cause: &str,
     attack_damage: f64,
@@ -19,7 +27,28 @@ pub fn melee_damage(
 
 #[cfg(test)]
 mod tests {
-    use super::melee_damage;
+    use super::{entity_name, melee_damage, victim_bonus};
+
+    #[test]
+    fn smite_level_two_adds_five_against_tagged_victim() {
+        assert_eq!(victim_bonus(2, true), 5.0);
+    }
+
+    #[test]
+    fn victim_bonus_is_zero_against_untagged_victim() {
+        assert_eq!(victim_bonus(2, false), 0.0);
+    }
+
+    #[test]
+    fn victim_bonus_is_zero_without_enchantment() {
+        assert_eq!(victim_bonus(0, true), 0.0);
+    }
+
+    #[test]
+    fn entity_name_is_snake_case() {
+        assert_eq!(entity_name("WitherSkeleton"), "wither_skeleton");
+        assert_eq!(entity_name("Skeleton"), "skeleton");
+    }
 
     #[test]
     fn player_attack_uses_full_attack_damage() {
