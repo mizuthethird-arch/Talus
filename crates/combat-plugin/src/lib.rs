@@ -1,25 +1,36 @@
-pub fn full_strength_damage(attack_damage: f64) -> f32 {
-    attack_damage as f32
+pub fn melee_damage(_cause: &str, _attack_damage: f64) -> Option<f32> {
+    None
 }
 
 #[cfg(test)]
 mod tests {
-    use super::full_strength_damage;
+    use super::melee_damage;
 
     #[test]
-    fn rapid_hit_uses_full_attack_damage() {
-        assert_eq!(full_strength_damage(7.0), 7.0);
+    fn player_attack_uses_full_attack_damage() {
+        assert_eq!(melee_damage("player_attack", 7.0), Some(7.0));
     }
 
     #[test]
-    fn fist_damage_is_one() {
-        assert_eq!(full_strength_damage(1.0), 1.0);
+    fn namespaced_player_attack_uses_full_attack_damage() {
+        assert_eq!(melee_damage("minecraft:player_attack", 7.0), Some(7.0));
+    }
+
+    #[test]
+    fn fist_player_attack_is_one() {
+        assert_eq!(melee_damage("player_attack", 1.0), Some(1.0));
+    }
+
+    #[test]
+    fn other_causes_are_left_unchanged() {
+        assert_eq!(melee_damage("thorns", 7.0), None);
+        assert_eq!(melee_damage("minecraft:thorns", 7.0), None);
     }
 }
 
 #[cfg(target_family = "wasm")]
 mod plugin {
-    use super::full_strength_damage;
+    use super::melee_damage;
     use pumpkin_plugin_api_v0_2::{
         Attribute, Context, EntityType, Plugin, PluginMetadata, Result, Server,
         events::{EntityDamageByEntityEvent, EventHandler, EventPriority, EventRef},
@@ -73,7 +84,9 @@ mod plugin {
                     return;
                 };
                 let base = living.get_attribute_value(Attribute::AttackDamage);
-                let _ = event.update(|hit| hit.damage = full_strength_damage(base));
+                if let Some(damage) = melee_damage(&data.cause, base) {
+                    let _ = event.update(|hit| hit.damage = damage);
+                }
                 return;
             }
         }
