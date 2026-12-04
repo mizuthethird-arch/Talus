@@ -88,12 +88,7 @@ impl Bot {
     }
 
     fn recv(&mut self) -> io::Result<(i32, Vec<u8>)> {
-        let length = read_varint(&mut self.stream)?;
-        if length < 0 || length as usize > 16 * 1024 * 1024 {
-            return Err(io::Error::other(format!("bad packet length {length}")));
-        }
-        let mut buffer = vec![0u8; length as usize];
-        self.stream.read_exact(&mut buffer)?;
+        let buffer = read_frame(&mut self.stream)?;
         let data = match self.compression {
             Some(_) => {
                 let mut slice = &buffer[..];
@@ -432,6 +427,16 @@ fn perform_actions(
         ));
     }
     Ok(())
+}
+
+fn read_frame(stream: &mut TcpStream) -> io::Result<Vec<u8>> {
+    let length = read_varint(stream)?;
+    if length < 0 || length as usize > 16 * 1024 * 1024 {
+        return Err(io::Error::other(format!("bad packet length {length}")));
+    }
+    let mut buffer = vec![0u8; length as usize];
+    stream.read_exact(&mut buffer)?;
+    Ok(buffer)
 }
 
 fn read_varint(read: &mut impl Read) -> io::Result<i32> {
@@ -834,7 +839,27 @@ fn parse_health(mut metadata: &[u8]) -> Option<f32> {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_health;
+    use super::{parse_health, read_frame};
+    use std::io::Write;
+    use std::net::{TcpListener, TcpStream};
+    use std::thread;
+    use std::time::Duration;
+
+    #[test]
+    fn frame_split_across_a_read_timeout_is_read_whole() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        let writer = thread::spawn(move || {
+            let (mut server, _) = listener.accept().unwrap();
+            server.write_all(&[4, 1, 2]).unwrap();
+            thread::sleep(Duration::from_millis(200));
+            server.write_all(&[3, 4]).unwrap();
+        });
+        let mut client = TcpStream::connect(address).unwrap();
+        client.set_read_timeout(Some(Duration::from_millis(50))).unwrap();
+        assert_eq!(read_frame(&mut client).unwrap(), vec![1, 2, 3, 4]);
+        writer.join().unwrap();
+    }
 
     #[test]
     fn health_metadata_entry_is_read() {
