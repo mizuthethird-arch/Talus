@@ -1,3 +1,11 @@
+pub fn health_bar(current: f32, max: f32) -> String {
+    String::new()
+}
+
+pub fn damage_text(damage: f32) -> String {
+    String::new()
+}
+
 pub fn victim_bonus(level: u32, in_tag: bool) -> f64 {
     if level == 0 || !in_tag {
         return 0.0;
@@ -41,7 +49,53 @@ pub fn melee_damage(
 
 #[cfg(test)]
 mod tests {
-    use super::{entity_name, melee_damage, victim_bonus};
+    use super::{damage_text, entity_name, health_bar, melee_damage, victim_bonus};
+
+    #[test]
+    fn health_bar_is_full_at_max_health() {
+        assert_eq!(health_bar(20.0, 20.0), "■■■■■■■■■■ 20/20");
+    }
+
+    #[test]
+    fn health_bar_is_half_at_half_health() {
+        assert_eq!(health_bar(10.0, 20.0), "■■■■■□□□□□ 10/20");
+    }
+
+    #[test]
+    fn health_bar_is_empty_at_zero_health() {
+        assert_eq!(health_bar(0.0, 20.0), "□□□□□□□□□□ 0/20");
+    }
+
+    #[test]
+    fn health_bar_shows_a_segment_for_any_health_left() {
+        assert_eq!(health_bar(0.5, 20.0), "■□□□□□□□□□ 0.5/20");
+    }
+
+    #[test]
+    fn health_bar_clamps_health_outside_its_range() {
+        assert_eq!(health_bar(25.0, 20.0), "■■■■■■■■■■ 20/20");
+        assert_eq!(health_bar(-3.0, 20.0), "□□□□□□□□□□ 0/20");
+    }
+
+    #[test]
+    fn health_bar_is_empty_without_max_health() {
+        assert_eq!(health_bar(5.0, 0.0), "□□□□□□□□□□ 0/0");
+    }
+
+    #[test]
+    fn damage_text_drops_a_whole_decimal() {
+        assert_eq!(damage_text(7.0), "-7");
+    }
+
+    #[test]
+    fn damage_text_rounds_to_one_decimal() {
+        assert_eq!(damage_text(7.46), "-7.5");
+    }
+
+    #[test]
+    fn damage_text_is_zero_for_negative_damage() {
+        assert_eq!(damage_text(-2.0), "-0");
+    }
 
     #[test]
     fn smite_level_two_adds_five_against_tagged_victim() {
