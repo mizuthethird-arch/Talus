@@ -1,0 +1,12 @@
+[package]
+name = "combat-plugin"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+pumpkin-plugin-api-v0_2 = { path = "../../pumpkin/crates/pumpkin-plugin-api-v0_2" }
