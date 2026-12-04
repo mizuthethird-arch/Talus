@@ -1,6 +1,10 @@
-pub fn melee_damage(cause: &str, attack_damage: f64) -> Option<f32> {
-    let name = cause.strip_prefix("minecraft:").unwrap_or(cause);
-    (name == "player_attack").then_some(attack_damage as f32)
+pub fn melee_damage(
+    _cause: &str,
+    _attack_damage: f64,
+    _sharpness_level: u32,
+    _strength_amplifier: Option<u8>,
+) -> Option<f32> {
+    None
 }
 
 #[cfg(test)]
@@ -9,23 +13,33 @@ mod tests {
 
     #[test]
     fn player_attack_uses_full_attack_damage() {
-        assert_eq!(melee_damage("player_attack", 7.0), Some(7.0));
+        assert_eq!(melee_damage("player_attack", 7.0, 0, None), Some(7.0));
     }
 
     #[test]
     fn namespaced_player_attack_uses_full_attack_damage() {
-        assert_eq!(melee_damage("minecraft:player_attack", 7.0), Some(7.0));
+        assert_eq!(melee_damage("minecraft:player_attack", 7.0, 0, None), Some(7.0));
     }
 
     #[test]
     fn fist_player_attack_is_one() {
-        assert_eq!(melee_damage("player_attack", 1.0), Some(1.0));
+        assert_eq!(melee_damage("player_attack", 1.0, 0, None), Some(1.0));
+    }
+
+    #[test]
+    fn sharpness_adds_half_heart_per_level_above_first() {
+        assert_eq!(melee_damage("player_attack", 7.0, 3, None), Some(9.0));
+    }
+
+    #[test]
+    fn strength_adds_three_per_amplifier_level() {
+        assert_eq!(melee_damage("player_attack", 7.0, 0, Some(1)), Some(13.0));
     }
 
     #[test]
     fn other_causes_are_left_unchanged() {
-        assert_eq!(melee_damage("thorns", 7.0), None);
-        assert_eq!(melee_damage("minecraft:thorns", 7.0), None);
+        assert_eq!(melee_damage("thorns", 7.0, 3, Some(1)), None);
+        assert_eq!(melee_damage("minecraft:thorns", 7.0, 3, Some(1)), None);
     }
 }
 
