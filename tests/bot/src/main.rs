@@ -8,14 +8,16 @@ use std::time::{Duration, Instant};
 use flate2::Compression;
 use flate2::read::ZlibDecoder;
 use flate2::write::ZlibEncoder;
+use pumpkin_data::entity::EntityType;
 use pumpkin_data::item::Item;
 use pumpkin_data::item_stack::ItemStack;
 use pumpkin_protocol::codec::item_stack_seralizer::ItemStackSerializer;
 use pumpkin_protocol::java::client::config::{CConfigDisconnect, CFinishConfig, CKnownPacks};
 use pumpkin_protocol::java::client::login::{CLoginDisconnect, CLoginSuccess, CSetCompression};
 use pumpkin_protocol::java::client::play::{
-    CBlockUpdate, CChunkData, CKeepAlive as CPlayKeepAlive, CLogin as CJoinGame,
-    CMultiBlockUpdate, CPlayDisconnect, CPlayerPosition,
+    CBlockUpdate, CChunkData, CKeepAlive as CPlayKeepAlive, CLogin as CJoinGame, CMultiBlockUpdate,
+    CPlayDisconnect, CPlayerPosition,
+    CSetEntityMetadata, CSpawnEntity,
 };
 use pumpkin_protocol::java::packet_encoder::serialize_packet;
 use pumpkin_protocol::java::server::config::{
@@ -24,8 +26,8 @@ use pumpkin_protocol::java::server::config::{
 use pumpkin_protocol::java::server::handshake::SHandShake;
 use pumpkin_protocol::java::server::login::{SLoginAcknowledged, SLoginStart};
 use pumpkin_protocol::java::server::play::{
-    SChatMessage, SConfirmTeleport, SKeepAlive, SPlayerAction, SPlayerLoaded,
-    SPlayerPositionRotation, SSetCreativeSlot, SSetHeldItem, SUseItemOn,
+    SAttack, SChatCommand, SChatMessage, SConfirmTeleport, SKeepAlive, SPlayerAction,
+    SPlayerLoaded, SPlayerPositionRotation, SSetCreativeSlot, SSetHeldItem, SUseItemOn,
 };
 use pumpkin_protocol::{
     ClientPacket, ConnectionState, MultiVersionJavaPacket, ServerPacket, VarInt,
@@ -38,6 +40,7 @@ use uuid::Uuid;
 const VERSION: JavaMinecraftVersion = JavaMinecraftVersion::V_26_3;
 const BOT_UUID: Uuid = Uuid::from_u128(0x7461_6c75_7300_0000_0000_0000_0000_00b0);
 const ON_GROUND: u8 = 0x01;
+const ZOMBIE_MAX_HEALTH: f32 = 20.0;
 
 struct Bot {
     stream: TcpStream,
@@ -111,7 +114,12 @@ impl Bot {
         Ok((packet_id, slice.to_vec()))
     }
 
-    fn pump(&mut self, duration: Duration, updates: &mut Vec<(BlockPos, i32)>, blocks: &mut HashMap<(i32, i32, i32), i32>) -> io::Result<()> {
+    fn pump(
+        &mut self,
+        duration: Duration,
+        updates: &mut Vec<(BlockPos, i32)>,
+        blocks: &mut HashMap<(i32, i32, i32), i32>,
+    ) -> io::Result<()> {
         self.stream
             .set_read_timeout(Some(Duration::from_millis(100)))?;
         let deadline = Instant::now() + duration;
@@ -153,7 +161,13 @@ fn handle_play_packet(
         let multi = CMultiBlockUpdate::read(&mut slice, &VERSION).map_err(io::Error::other)?;
         for (pos, state_id) in multi.updates {
             updates.push((pos, i32::from(state_id.as_u16())));
-            set_block(blocks, pos.0.x, pos.0.y, pos.0.z, i32::from(state_id.as_u16()));
+            set_block(
+                blocks,
+                pos.0.x,
+                pos.0.y,
+                pos.0.z,
+                i32::from(state_id.as_u16()),
+            );
         }
     } else if id == CChunkData::to_id(VERSION) {
         parse_chunk_data(payload, blocks)?;
@@ -219,8 +233,8 @@ fn run(host: &str, port: u16) -> Result<(), String> {
             }
             if id == CSetCompression::to_id(VERSION) {
                 let mut slice = &payload[..];
-                let packet =
-                    CSetCompression::read(&mut slice, &VERSION).map_err(|error| error.to_string())?;
+                let packet = CSetCompression::read(&mut slice, &VERSION)
+                    .map_err(|error| error.to_string())?;
                 bot.compression = Some(packet.threshold.0.max(0) as usize);
             } else if id == CLoginSuccess::to_id(VERSION) {
                 bot.send(&SLoginAcknowledged)
@@ -288,7 +302,19 @@ fn run(host: &str, port: u16) -> Result<(), String> {
         if let Some(spawn) = spawn_position {
             if !sent_actions {
                 sent_actions = true;
-                perform_actions(&mut bot, spawn, position, yaw, pitch, &mut updates, &mut blocks)?;
+                if env::var("TALUS_BOT_SCENARIO").as_deref() == Ok("attack") {
+                    attack_scenario(&mut bot, spawn)?;
+                    break;
+                }
+                perform_actions(
+                    &mut bot,
+                    spawn,
+                    position,
+                    yaw,
+                    pitch,
+                    &mut updates,
+                    &mut blocks,
+                )?;
                 break;
             }
         }
@@ -368,7 +394,9 @@ fn perform_actions(
     .map_err(|error| format!("place failed: {error}"))?;
     let place_deadline = Instant::now() + Duration::from_secs(5);
     while Instant::now() < place_deadline
-        && !updates.iter().any(|(pos, state)| *pos == target && *state != 0)
+        && !updates
+            .iter()
+            .any(|(pos, state)| *pos == target && *state != 0)
     {
         bot.pump(Duration::from_millis(100), updates, blocks)
             .map_err(|error| format!("place pump failed: {error}"))?;
@@ -387,12 +415,16 @@ fn perform_actions(
     bot.pump(Duration::from_millis(300), updates, blocks)
         .map_err(|error| format!("chat pump failed: {error}"))?;
 
-    let broke = updates.iter().any(|(pos, state)| *pos == target && *state == 0);
+    let broke = updates
+        .iter()
+        .any(|(pos, state)| *pos == target && *state == 0);
     let placed = updates
         .iter()
         .any(|(pos, state)| *pos == target && *state != 0);
     if !broke {
-        return Err(format!("no air block update observed for the broken block at {target:?}"));
+        return Err(format!(
+            "no air block update observed for the broken block at {target:?}"
+        ));
     }
     if !placed {
         return Err(format!(
@@ -511,7 +543,6 @@ fn main() -> ExitCode {
     }
 }
 
-
 fn set_block(blocks: &mut HashMap<(i32, i32, i32), i32>, x: i32, y: i32, z: i32, state_id: i32) {
     if state_id == 0 {
         blocks.remove(&(x, y, z));
@@ -544,7 +575,10 @@ fn pick_solid_target(
 
 fn read_u8_slice(slice: &mut &[u8]) -> io::Result<u8> {
     if slice.is_empty() {
-        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "eof reading u8"));
+        return Err(io::Error::new(
+            io::ErrorKind::UnexpectedEof,
+            "eof reading u8",
+        ));
     }
     let val = slice[0];
     *slice = &slice[1..];
@@ -553,7 +587,10 @@ fn read_u8_slice(slice: &mut &[u8]) -> io::Result<u8> {
 
 fn read_i32_be_slice(slice: &mut &[u8]) -> io::Result<i32> {
     if slice.len() < 4 {
-        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "eof reading i32"));
+        return Err(io::Error::new(
+            io::ErrorKind::UnexpectedEof,
+            "eof reading i32",
+        ));
     }
     let val = i32::from_be_bytes([slice[0], slice[1], slice[2], slice[3]]);
     *slice = &slice[4..];
@@ -562,7 +599,10 @@ fn read_i32_be_slice(slice: &mut &[u8]) -> io::Result<i32> {
 
 fn read_u64_be_slice(slice: &mut &[u8]) -> io::Result<u64> {
     if slice.len() < 8 {
-        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "eof reading u64"));
+        return Err(io::Error::new(
+            io::ErrorKind::UnexpectedEof,
+            "eof reading u64",
+        ));
     }
     let val = u64::from_be_bytes([
         slice[0], slice[1], slice[2], slice[3], slice[4], slice[5], slice[6], slice[7],
@@ -573,7 +613,10 @@ fn read_u64_be_slice(slice: &mut &[u8]) -> io::Result<u64> {
 
 fn skip_bytes_slice(slice: &mut &[u8], len: usize) -> io::Result<()> {
     if slice.len() < len {
-        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "eof skipping bytes"));
+        return Err(io::Error::new(
+            io::ErrorKind::UnexpectedEof,
+            "eof skipping bytes",
+        ));
     }
     *slice = &slice[len..];
     Ok(())
@@ -636,7 +679,10 @@ fn parse_chunk_data(payload: &[u8], blocks: &mut HashMap<(i32, i32, i32), i32>) 
 
     let data_len = read_varint_slice(&mut slice)?.max(0) as usize;
     if slice.len() < data_len {
-        return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "eof reading chunk data"));
+        return Err(io::Error::new(
+            io::ErrorKind::UnexpectedEof,
+            "eof reading chunk data",
+        ));
     }
     let mut section_slice = &slice[..data_len];
     let mut section_idx = 0i32;
@@ -663,8 +709,127 @@ fn parse_chunk_data(payload: &[u8], blocks: &mut HashMap<(i32, i32, i32), i32>) 
     Ok(())
 }
 
-fn parse_health(_metadata: &[u8]) -> Option<f32> {
-    None
+fn attack_scenario(bot: &mut Bot, spawn: Vector3<f64>) -> Result<(), String> {
+    let summon = format!(
+        "summon minecraft:zombie {} {} {}",
+        spawn.x + 2.0,
+        spawn.y,
+        spawn.z
+    );
+    bot.send(&SChatCommand { command: &summon })
+        .map_err(|error| format!("summon failed: {error}"))?;
+
+    let zombie_type = i32::from(EntityType::ZOMBIE.id);
+    let mut zombie: Option<i32> = None;
+    let mut updates: Vec<(BlockPos, i32)> = Vec::new();
+    let mut blocks: HashMap<(i32, i32, i32), i32> = HashMap::new();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while Instant::now() < deadline && zombie.is_none() {
+        let (id, payload) = bot
+            .recv()
+            .map_err(|error| format!("spawn wait failed: {error}"))?;
+        if id == CSpawnEntity::to_id(VERSION) {
+            let mut slice = &payload[..];
+            let spawned =
+                CSpawnEntity::read_packet_data(&mut slice, &VERSION).map_err(|error| error.to_string())?;
+            if spawned.r#type.0 == zombie_type {
+                zombie = Some(spawned.entity_id.0);
+            }
+        } else {
+            handle_play_packet(bot, id, &payload, &mut updates, &mut blocks)
+                .map_err(|error| format!("spawn wait: {error}"))?;
+        }
+    }
+    let zombie = zombie.ok_or("no zombie spawned within 10 seconds")?;
+
+    let mut health: Option<f32> = None;
+    pump_health(bot, Duration::from_millis(1500), zombie, &mut health)?;
+    let start = health.unwrap_or(ZOMBIE_MAX_HEALTH);
+    println!(
+        "ZOMBIE id={zombie} health_start={start} (metadata observed: {})",
+        health.is_some()
+    );
+
+    for hit in 1..=10 {
+        let before = health.unwrap_or(start);
+        bot.send(&SAttack {
+            entity_id: VarInt(zombie),
+        })
+        .map_err(|error| format!("attack failed: {error}"))?;
+        pump_health(bot, Duration::from_millis(500), zombie, &mut health)?;
+        let after = health.unwrap_or(before);
+        println!(
+            "HIT {hit}: before={before} after={after} damage={}",
+            before - after
+        );
+    }
+    Ok(())
+}
+
+fn pump_health(
+    bot: &mut Bot,
+    duration: Duration,
+    zombie: i32,
+    health: &mut Option<f32>,
+) -> Result<(), String> {
+    let mut updates: Vec<(BlockPos, i32)> = Vec::new();
+    let mut blocks: HashMap<(i32, i32, i32), i32> = HashMap::new();
+    bot.stream
+        .set_read_timeout(Some(Duration::from_millis(50)))
+        .map_err(|error| error.to_string())?;
+    let deadline = Instant::now() + duration;
+    while Instant::now() < deadline {
+        match bot.recv() {
+            Ok((id, payload)) => {
+                if id == CSetEntityMetadata::to_id(VERSION) {
+                    let mut slice = &payload[..];
+                    let metadata = CSetEntityMetadata::read(&mut slice, &VERSION)
+                        .map_err(|error| error.to_string())?;
+                    if metadata.entity_id.0 == zombie {
+                        if let Some(value) = parse_health(&metadata.metadata) {
+                            *health = Some(value);
+                        }
+                    }
+                } else {
+                    handle_play_packet(bot, id, &payload, &mut updates, &mut blocks)
+                        .map_err(|error| format!("pump: {error}"))?;
+                }
+            }
+            Err(error)
+                if error.kind() == io::ErrorKind::WouldBlock
+                    || error.kind() == io::ErrorKind::TimedOut => {}
+            Err(error) => return Err(format!("pump receive failed: {error}")),
+        }
+    }
+    bot.stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .map_err(|error| error.to_string())?;
+    Ok(())
+}
+
+fn parse_health(mut metadata: &[u8]) -> Option<f32> {
+    loop {
+        let index = read_u8_slice(&mut metadata).ok()?;
+        if index == 0xFF {
+            return None;
+        }
+        let kind = read_varint_slice(&mut metadata).ok()?;
+        match kind {
+            0 => {
+                read_u8_slice(&mut metadata).ok()?;
+            }
+            1 => {
+                read_varint_slice(&mut metadata).ok()?;
+            }
+            3 => {
+                let bits = read_i32_be_slice(&mut metadata).ok()?;
+                if index == 9 {
+                    return Some(f32::from_bits(bits as u32));
+                }
+            }
+            _ => return None,
+        }
+    }
 }
 
 #[cfg(test)]
