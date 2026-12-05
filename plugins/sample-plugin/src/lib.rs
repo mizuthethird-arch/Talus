@@ -76,7 +76,11 @@ mod tests {
             }
         }
 
-        assert_eq!(declared.len(), 1, "expected exactly one dependency, got {declared:?}");
+        assert_eq!(
+            declared.len(),
+            1,
+            "expected exactly one dependency, got {declared:?}"
+        );
         assert!(
             declared[0].starts_with("talus-contract"),
             "the only dependency must be talus-contract, got {:?}",
