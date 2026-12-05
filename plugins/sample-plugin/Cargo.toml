@@ -6,4 +6,4 @@ rust-version = "1.97"
 publish = false
 
 [dependencies]
-talus-contract = { path = "../talus-contract" }
+talus-contract = { path = "../../crates/talus-contract" }

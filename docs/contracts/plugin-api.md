@@ -157,4 +157,4 @@ A plugin reaches the server only through `PluginContext`.
 
 ## Compile proof
 
-`crates/sample-plugin` is a test-only crate with exactly one dependency, `talus-contract`. Its test `sample_plugin_depends_only_on_the_contract_crate` reads the crate manifest and asserts that the dependency list contains only `talus-contract`. The plugin itself registers an event handler, a tick hook and a command through the contract.
+`plugins/sample-plugin` is a test-only crate with exactly one dependency, `talus-contract`. Its test `sample_plugin_depends_only_on_the_contract_crate` reads the crate manifest and asserts that the dependency list contains only `talus-contract`. The plugin itself registers an event handler, a tick hook and a command through the contract.
