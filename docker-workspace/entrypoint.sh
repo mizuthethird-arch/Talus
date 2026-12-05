@@ -116,4 +116,19 @@ enabled = false
 enabled = false
 EOF
 
+# T086: ship the baked combat-plugin wasm into the writable plugins folder.
+# /pumpkin is the talus-world volume (read_only rootfs otherwise); the image
+# copy lives outside it at /opt/talus/plugins (root-owned, read-only).
+# The loader cache is content-hash keyed (pumpkin-wasm-host/src/runtime.rs:370),
+# so a replaced wasm simply gets a new cache entry; no cache clearing needed.
+# The -f guard keeps the entrypoint runnable on a host (test-config.sh) where
+# no baked plugin exists; test-plugin-loaded.sh is the production gate.
+plugin_src="/opt/talus/plugins/combat-plugin.wasm"
+plugin_dir="/pumpkin/plugins"
+if [[ -f "$plugin_src" ]]; then
+  mkdir -p "$plugin_dir"
+  cp "$plugin_src" "$plugin_dir/combat-plugin.wasm"
+  chmod 644 "$plugin_dir/combat-plugin.wasm"
+fi
+
 exec "$pumpkin_bin"

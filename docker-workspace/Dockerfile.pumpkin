@@ -1,0 +1,23 @@
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates netcat-openbsd \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd -g 2613 pumpkin \
+    && useradd -u 2613 -g pumpkin -m -d /pumpkin pumpkin \
+    && chown -R pumpkin:pumpkin /pumpkin
+
+# Build context is docker-workspace/artifacts (holds the locally built binaries):
+#   docker build -f docker-workspace/Dockerfile.pumpkin -t talus-pumpkin:0.2.2-26.3-26.60 docker-workspace/artifacts
+COPY pumpkin /usr/local/bin/pumpkin
+# T086: baked plugin, read-only (444) and root-owned; entrypoint.sh copies it
+# into the writable /pumpkin/plugins volume folder on every start. Dirs are
+# created separately so COPY --chmod does not strip their execute bit.
+RUN mkdir -p /opt/talus/plugins
+COPY --chmod=444 combat-plugin.wasm /opt/talus/plugins/combat-plugin.wasm
+
+WORKDIR /pumpkin
+USER pumpkin:pumpkin
+
+EXPOSE 25565
+ENTRYPOINT ["pumpkin"]
