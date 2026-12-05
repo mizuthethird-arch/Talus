@@ -116,4 +116,12 @@ enabled = false
 enabled = false
 EOF
 
+plugin_src="/opt/talus/plugins/combat-plugin.wasm"
+plugin_dir="/pumpkin/plugins"
+if [[ -f "$plugin_src" ]]; then
+  mkdir -p "$plugin_dir"
+  cp "$plugin_src" "$plugin_dir/combat-plugin.wasm"
+  chmod 644 "$plugin_dir/combat-plugin.wasm"
+fi
+
 exec "$pumpkin_bin"
