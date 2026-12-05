@@ -33,10 +33,34 @@ pub struct Response {
     pub body: Value,
 }
 
-pub async fn join(_cloud: &impl Cloud, _region: &str, _body: &str) -> Response {
+pub async fn join(cloud: &impl Cloud, region: &str, _body: &str) -> Response {
+    let row = match cloud.registry_row(region).await {
+        Ok(Some(row)) => row,
+        _ => return failure(region, 502, "BOOT_FAILED", false),
+    };
+    if cloud.start_instance(&row.instance_id).await.is_err() {
+        return failure(region, 502, "BOOT_FAILED", false);
+    }
+    failure(region, 503, "WAKING", true)
+}
+
+pub fn not_found() -> Response {
+    failure("", 404, "DENIED", false)
+}
+
+fn failure(region: &str, status: u16, code: &str, retryable: bool) -> Response {
+    let retry_after_seconds = if retryable { json!(5) } else { Value::Null };
     Response {
-        status: 500,
-        body: json!({}),
+        status,
+        body: json!({
+            "region": region,
+            "error": {
+                "code": code,
+                "message": "Server is waking up; retry shortly.",
+                "retryable": retryable,
+                "retry_after_seconds": retry_after_seconds,
+            }
+        }),
     }
 }
 
@@ -67,10 +91,6 @@ mod tests {
                 start_fails: false,
                 starts: Mutex::new(Vec::new()),
             }
-        }
-
-        fn start_count(&self) -> usize {
-            self.starts.lock().unwrap().len()
         }
     }
 
