@@ -7,6 +7,8 @@ docker-workspace/*
 !docker-workspace/entrypoint.sh
 !docker-workspace/smoke-test.py
 !docker-workspace/test-harden.sh
+!docker-workspace/test-plugin-loaded.sh
+!docker-workspace/Dockerfile.pumpkin
 
 # --- Server runtime ----------------------------------------------------
 logs/
