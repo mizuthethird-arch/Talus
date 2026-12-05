@@ -294,24 +294,24 @@ fn run(host: &str, port: u16) -> Result<(), String> {
                 .map_err(|error| format!("play: {error}"))?;
         }
 
-        if let Some(spawn) = spawn_position {
-            if !sent_actions {
-                sent_actions = true;
-                if env::var("TALUS_BOT_SCENARIO").as_deref() == Ok("attack") {
-                    attack_scenario(&mut bot, spawn)?;
-                    break;
-                }
-                perform_actions(
-                    &mut bot,
-                    spawn,
-                    position,
-                    yaw,
-                    pitch,
-                    &mut updates,
-                    &mut blocks,
-                )?;
+        if let Some(spawn) = spawn_position
+            && !sent_actions
+        {
+            sent_actions = true;
+            if env::var("TALUS_BOT_SCENARIO").as_deref() == Ok("attack") {
+                attack_scenario(&mut bot, spawn)?;
                 break;
             }
+            perform_actions(
+                &mut bot,
+                spawn,
+                position,
+                yaw,
+                pitch,
+                &mut updates,
+                &mut blocks,
+            )?;
+            break;
         }
     }
 
@@ -468,10 +468,10 @@ fn read_varint(read: &mut impl Read) -> io::Result<i32> {
 }
 
 fn bot_name() -> String {
-    if let Ok(name) = env::var("TALUS_BOT_NAME") {
-        if !name.is_empty() {
-            return name;
-        }
+    if let Ok(name) = env::var("TALUS_BOT_NAME")
+        && !name.is_empty()
+    {
+        return name;
     }
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
@@ -582,7 +582,7 @@ fn pick_solid_target(
         let dist = (x as f64 - player_pos.x).powi(2)
             + (y as f64 - player_pos.y).powi(2)
             + (z as f64 - player_pos.z).powi(2);
-        if best.map_or(true, |(_, bd)| dist < bd) {
+        if best.is_none_or(|(_, bd)| dist < bd) {
             best = Some(((x, y, z), dist));
         }
     }
@@ -801,10 +801,10 @@ fn pump_health(
                     let mut slice = &payload[..];
                     let metadata = CSetEntityMetadata::read(&mut slice, &VERSION)
                         .map_err(|error| error.to_string())?;
-                    if metadata.entity_id.0 == zombie {
-                        if let Some(value) = parse_health(&metadata.metadata) {
-                            *health = Some(value);
-                        }
+                    if metadata.entity_id.0 == zombie
+                        && let Some(value) = parse_health(&metadata.metadata)
+                    {
+                        *health = Some(value);
                     }
                 } else {
                     handle_play_packet(bot, id, &payload, &mut updates, &mut blocks)
