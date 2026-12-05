@@ -33,30 +33,126 @@ pub struct Response {
     pub body: Value,
 }
 
-pub async fn join(cloud: &impl Cloud, region: &str, _body: &str) -> Response {
-    let row = match cloud.registry_row(region).await {
-        Ok(Some(row)) => row,
-        _ => return failure(region, 502, "BOOT_FAILED", false),
-    };
-    if cloud.start_instance(&row.instance_id).await.is_err() {
-        return failure(region, 502, "BOOT_FAILED", false);
+const RETRY_AFTER_SECONDS: u32 = 5;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Warmth {
+    Stopped,
+    Waking,
+    Ready,
+    Draining,
+    Failed,
+}
+
+impl Warmth {
+    pub fn from_instance_state(state: &str) -> Self {
+        match state {
+            "stopped" => Self::Stopped,
+            "pending" => Self::Waking,
+            "running" => Self::Ready,
+            "stopping" | "shutting-down" => Self::Draining,
+            _ => Self::Failed,
+        }
     }
-    failure(region, 503, "WAKING", true)
+
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Stopped => "stopped",
+            Self::Waking => "waking",
+            Self::Ready => "ready",
+            Self::Draining => "draining",
+            Self::Failed => "failed",
+        }
+    }
+}
+
+async fn lookup(cloud: &impl Cloud, region: &str) -> Result<(RegistryRow, Warmth), CloudError> {
+    let row = cloud
+        .registry_row(region)
+        .await?
+        .ok_or_else(|| CloudError("no registry row for region".into()))?;
+    let state = cloud.instance_state(&row.instance_id).await?;
+    Ok((row, Warmth::from_instance_state(&state)))
+}
+
+pub async fn join(cloud: &impl Cloud, region: &str, _body: &str) -> Response {
+    let (row, warmth) = match lookup(cloud, region).await {
+        Ok(found) => found,
+        Err(_) => return boot_failed(region),
+    };
+    match warmth {
+        Warmth::Ready => ready(region, &row),
+        Warmth::Waking | Warmth::Draining => waking(region),
+        Warmth::Failed => boot_failed(region),
+        Warmth::Stopped => match cloud.start_instance(&row.instance_id).await {
+            Ok(()) => waking(region),
+            Err(_) => boot_failed(region),
+        },
+    }
+}
+
+pub async fn status(cloud: &impl Cloud, region: &str, _world: &str) -> Response {
+    let (max_players, warmth) = match lookup(cloud, region).await {
+        Ok((row, warmth)) => (row.max_players, warmth),
+        Err(_) => (0, Warmth::Failed),
+    };
+    let retry_after_seconds = if warmth == Warmth::Waking {
+        json!(RETRY_AFTER_SECONDS)
+    } else {
+        Value::Null
+    };
+    Response {
+        status: 200,
+        body: json!({
+            "region": region,
+            "state": warmth.as_str(),
+            "players_online": 0,
+            "max_players": max_players,
+            "lease_holder": Value::Null,
+            "retry_after_seconds": retry_after_seconds,
+        }),
+    }
+}
+
+fn ready(region: &str, row: &RegistryRow) -> Response {
+    Response {
+        status: 200,
+        body: json!({
+            "region": region,
+            "state": "ready",
+            "upstream": format!("{}:{}", row.upstream_host, row.upstream_port),
+            "lease_holder": Value::Null,
+            "players_online": 0,
+            "max_players": row.max_players,
+        }),
+    }
+}
+
+fn waking(region: &str) -> Response {
+    failure(region, 503, "WAKING", "Server is waking up; retry shortly.", true)
+}
+
+fn boot_failed(region: &str) -> Response {
+    failure(region, 502, "BOOT_FAILED", "Server could not be started.", false)
 }
 
 pub fn not_found() -> Response {
-    failure("", 404, "DENIED", false)
+    failure("", 404, "DENIED", "Request denied.", false)
 }
 
-fn failure(region: &str, status: u16, code: &str, retryable: bool) -> Response {
-    let retry_after_seconds = if retryable { json!(5) } else { Value::Null };
+fn failure(region: &str, status: u16, code: &str, message: &str, retryable: bool) -> Response {
+    let retry_after_seconds = if retryable {
+        json!(RETRY_AFTER_SECONDS)
+    } else {
+        Value::Null
+    };
     Response {
         status,
         body: json!({
             "region": region,
             "error": {
                 "code": code,
-                "message": "Server is waking up; retry shortly.",
+                "message": message,
                 "retryable": retryable,
                 "retry_after_seconds": retry_after_seconds,
             }
@@ -126,5 +222,50 @@ mod tests {
             *cloud.starts.lock().unwrap(),
             vec!["i-0123456789abcdef0".to_string()]
         );
+    }
+
+    #[test]
+    fn instance_states_map_to_contract_warmth() {
+        assert_eq!(Warmth::from_instance_state("stopped"), Warmth::Stopped);
+        assert_eq!(Warmth::from_instance_state("pending"), Warmth::Waking);
+        assert_eq!(Warmth::from_instance_state("running"), Warmth::Ready);
+        assert_eq!(Warmth::from_instance_state("stopping"), Warmth::Draining);
+        assert_eq!(Warmth::from_instance_state("terminated"), Warmth::Failed);
+    }
+
+    #[tokio::test]
+    async fn join_on_running_instance_returns_ready_with_upstream() {
+        let cloud = FakeCloud::with_state("running");
+
+        let response = join(&cloud, "us-east-1", VALID_JOIN).await;
+
+        assert_eq!(response.status, 200);
+        assert_eq!(response.body["state"], "ready");
+        assert_eq!(response.body["region"], "us-east-1");
+        assert_eq!(response.body["upstream"], "10.0.0.5:25565");
+        assert_eq!(response.body["max_players"], 15);
+        assert!(cloud.starts.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn status_reports_warmth_without_starting() {
+        let cloud = FakeCloud::with_state("stopped");
+
+        let response = status(&cloud, "us-east-1", "default").await;
+
+        assert_eq!(response.status, 200);
+        assert_eq!(response.body["state"], "stopped");
+        assert_eq!(response.body["retry_after_seconds"], Value::Null);
+        assert!(cloud.starts.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn status_while_waking_asks_to_retry() {
+        let cloud = FakeCloud::with_state("pending");
+
+        let response = status(&cloud, "us-east-1", "default").await;
+
+        assert_eq!(response.body["state"], "waking");
+        assert_eq!(response.body["retry_after_seconds"], 5);
     }
 }

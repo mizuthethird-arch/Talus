@@ -2,7 +2,7 @@ use aws_sdk_dynamodb::types::AttributeValue;
 use lambda_http::{Body, Error, Request, Response, run, service_fn};
 use std::collections::HashMap;
 use std::sync::Arc;
-use talus_middleware::{Cloud, CloudError, RegistryRow, join};
+use talus_middleware::{Cloud, CloudError, RegistryRow, join, status};
 
 struct AwsCloud {
     dynamodb: aws_sdk_dynamodb::Client,
@@ -85,6 +85,7 @@ async fn handle(
     let body = std::str::from_utf8(request.body().as_ref()).unwrap_or("");
     let result = match (request.method().as_str(), request.uri().path()) {
         ("POST", "/v1/wake/join") => join(cloud, region, body).await,
+        ("GET", "/v1/wake/status") => status(cloud, region, "default").await,
         _ => talus_middleware::not_found(),
     };
     Ok(Response::builder()
