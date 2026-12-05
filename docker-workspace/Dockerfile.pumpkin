@@ -7,12 +7,7 @@ RUN apt-get update \
     && useradd -u 2613 -g pumpkin -m -d /pumpkin pumpkin \
     && chown -R pumpkin:pumpkin /pumpkin
 
-# Build context is docker-workspace/artifacts (holds the locally built binaries):
-#   docker build -f docker-workspace/Dockerfile.pumpkin -t talus-pumpkin:0.2.2-26.3-26.60 docker-workspace/artifacts
 COPY pumpkin /usr/local/bin/pumpkin
-# T086: baked plugin, read-only (444) and root-owned; entrypoint.sh copies it
-# into the writable /pumpkin/plugins volume folder on every start. Dirs are
-# created separately so COPY --chmod does not strip their execute bit.
 RUN mkdir -p /opt/talus/plugins
 COPY --chmod=444 combat-plugin.wasm /opt/talus/plugins/combat-plugin.wasm
 

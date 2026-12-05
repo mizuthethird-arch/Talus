@@ -18,7 +18,6 @@ docker run --rm \
 
 cp "$target_dir/release/pumpkin" "$artifacts/pumpkin"
 
-# T086: also build the combat-plugin wasm (shared target dir, one entry point).
 docker run --rm \
   -v "$repo_root":/work \
   -v "$target_dir":/target \
