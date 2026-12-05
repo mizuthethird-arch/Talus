@@ -582,7 +582,7 @@ fn pick_solid_target(
         let dist = (x as f64 + 0.5 - player_pos.x).powi(2)
             + (y as f64 + 0.5 - (player_pos.y + 0.9)).powi(2)
             + (z as f64 + 0.5 - player_pos.z).powi(2);
-        if !(2.25..=20.25).contains(&dist) {
+        if dist < 2.25 {
             continue;
         }
         if best.is_none_or(|(_, bd)| dist < bd) {
