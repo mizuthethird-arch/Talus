@@ -1,6 +1,8 @@
 # --- Docker workspace --------------------------------------------------
 # Runtime data (world, logs, downloaded binary) lives here; never commit it.
 docker-workspace/*
+!docker-workspace/build-pumpkin.sh
+!docker-workspace/test-build-features.sh
 !docker-workspace/docker-compose.yml
 !docker-workspace/entrypoint.sh
 !docker-workspace/smoke-test.py
