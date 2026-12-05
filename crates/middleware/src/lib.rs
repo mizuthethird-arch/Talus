@@ -1,3 +1,4 @@
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::future::Future;
 
@@ -24,8 +25,10 @@ pub trait Cloud {
         &self,
         instance_id: &str,
     ) -> impl Future<Output = Result<String, CloudError>> + Send;
-    fn start_instance(&self, instance_id: &str)
-    -> impl Future<Output = Result<(), CloudError>> + Send;
+    fn start_instance(
+        &self,
+        instance_id: &str,
+    ) -> impl Future<Output = Result<(), CloudError>> + Send;
 }
 
 pub struct Response {
@@ -75,10 +78,58 @@ async fn lookup(cloud: &impl Cloud, region: &str) -> Result<(RegistryRow, Warmth
     Ok((row, Warmth::from_instance_state(&state)))
 }
 
-pub async fn join(cloud: &impl Cloud, region: &str, _body: &str) -> Response {
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JoinRequest {
+    player_uuid: String,
+    player_name: String,
+    #[serde(default = "default_world")]
+    world: String,
+}
+
+fn default_world() -> String {
+    "default".to_string()
+}
+
+fn is_canonical_uuid(value: &str) -> bool {
+    value.len() == 36
+        && value.char_indices().all(|(index, character)| match index {
+            8 | 13 | 18 | 23 => character == '-',
+            _ => character.is_ascii_digit() || ('a'..='f').contains(&character),
+        })
+}
+
+fn is_name(value: &str, max_length: usize, allow_dash: bool) -> bool {
+    !value.is_empty()
+        && value.len() <= max_length
+        && value.chars().all(|character| {
+            character.is_ascii_alphanumeric()
+                || character == '_'
+                || (allow_dash && character == '-')
+        })
+}
+
+fn is_valid_join(body: &str) -> bool {
+    match serde_json::from_str::<JoinRequest>(body) {
+        Ok(request) => {
+            is_canonical_uuid(&request.player_uuid)
+                && is_name(&request.player_name, 16, false)
+                && is_name(&request.world, 128, true)
+        }
+        Err(_) => false,
+    }
+}
+
+pub async fn join(cloud: &impl Cloud, region: &str, body: &str) -> Response {
+    if body.len() > MAX_BODY_BYTES {
+        return failure(region, 413, "DENIED", "Request denied.", false);
+    }
+    if !is_valid_join(body) {
+        return failure(region, 400, "DENIED", "Request denied.", false);
+    }
     let (row, warmth) = match lookup(cloud, region).await {
         Ok(found) => found,
-        Err(_) => return boot_failed(region),
+        Err(error) => return log_boot_failed(region, &error),
     };
     match warmth {
         Warmth::Ready => ready(region, &row),
@@ -86,15 +137,21 @@ pub async fn join(cloud: &impl Cloud, region: &str, _body: &str) -> Response {
         Warmth::Failed => boot_failed(region),
         Warmth::Stopped => match cloud.start_instance(&row.instance_id).await {
             Ok(()) => waking(region),
-            Err(_) => boot_failed(region),
+            Err(error) => log_boot_failed(region, &error),
         },
     }
 }
 
-pub async fn status(cloud: &impl Cloud, region: &str, _world: &str) -> Response {
+pub async fn status(cloud: &impl Cloud, region: &str, world: &str) -> Response {
+    if !is_name(world, 128, true) {
+        return failure(region, 400, "DENIED", "Request denied.", false);
+    }
     let (max_players, warmth) = match lookup(cloud, region).await {
         Ok((row, warmth)) => (row.max_players, warmth),
-        Err(_) => (0, Warmth::Failed),
+        Err(error) => {
+            log_error("status", &error);
+            (0, Warmth::Failed)
+        }
     };
     let retry_after_seconds = if warmth == Warmth::Waking {
         json!(RETRY_AFTER_SECONDS)
@@ -128,12 +185,44 @@ fn ready(region: &str, row: &RegistryRow) -> Response {
     }
 }
 
+fn log_error(action: &str, error: &CloudError) {
+    let detail: String = error
+        .0
+        .chars()
+        .map(|character| {
+            if character.is_control() {
+                ' '
+            } else {
+                character
+            }
+        })
+        .collect();
+    eprintln!("wake {action} failed: {detail}");
+}
+
+fn log_boot_failed(region: &str, error: &CloudError) -> Response {
+    log_error("join", error);
+    boot_failed(region)
+}
+
 fn waking(region: &str) -> Response {
-    failure(region, 503, "WAKING", "Server is waking up; retry shortly.", true)
+    failure(
+        region,
+        503,
+        "WAKING",
+        "Server is waking up; retry shortly.",
+        true,
+    )
 }
 
 fn boot_failed(region: &str) -> Response {
-    failure(region, 502, "BOOT_FAILED", "Server could not be started.", false)
+    failure(
+        region,
+        502,
+        "BOOT_FAILED",
+        "Server could not be started.",
+        false,
+    )
 }
 
 pub fn not_found() -> Response {
@@ -267,5 +356,80 @@ mod tests {
 
         assert_eq!(response.body["state"], "waking");
         assert_eq!(response.body["retry_after_seconds"], 5);
+    }
+
+    #[tokio::test]
+    async fn failed_boot_returns_boot_failed() {
+        let mut cloud = FakeCloud::with_state("stopped");
+        cloud.start_fails = true;
+
+        let response = join(&cloud, "us-east-1", VALID_JOIN).await;
+
+        assert_eq!(response.status, 502);
+        assert_eq!(response.body["error"]["code"], "BOOT_FAILED");
+        assert_eq!(response.body["error"]["retryable"], false);
+    }
+
+    #[tokio::test]
+    async fn missing_registry_row_returns_boot_failed() {
+        let cloud = FakeCloud::with_state("stopped");
+
+        let response = join(&cloud, "eu-west-1", VALID_JOIN).await;
+
+        assert_eq!(response.status, 502);
+        assert_eq!(response.body["error"]["code"], "BOOT_FAILED");
+        assert!(cloud.starts.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn second_join_while_booting_does_not_start_again() {
+        let cloud = FakeCloud::with_state("stopped");
+
+        join(&cloud, "us-east-1", VALID_JOIN).await;
+        let second = join(&cloud, "us-east-1", VALID_JOIN).await;
+
+        assert_eq!(second.status, 503);
+        assert_eq!(second.body["error"]["code"], "WAKING");
+        assert_eq!(cloud.starts.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn invalid_join_bodies_are_rejected_without_boot() {
+        let bodies = [
+            "not json",
+            r#"{"player_uuid":"550e8400-e29b-41d4-a716-446655440000","player_name":"TalusPlayer","admin":true}"#,
+            r#"{"player_uuid":"550E8400-E29B-41D4-A716-446655440000","player_name":"TalusPlayer"}"#,
+            r#"{"player_uuid":"550e8400-e29b-41d4-a716-446655440000","player_name":"Bad Name!"}"#,
+            r#"{"player_uuid":"550e8400-e29b-41d4-a716-446655440000","player_name":"TalusPlayer","world":"../etc"}"#,
+            r#"{"player_name":"TalusPlayer"}"#,
+        ];
+        for body in bodies {
+            let cloud = FakeCloud::with_state("stopped");
+
+            let response = join(&cloud, "us-east-1", body).await;
+
+            assert_eq!(response.status, 400, "{body}");
+            assert!(cloud.starts.lock().unwrap().is_empty(), "{body}");
+        }
+    }
+
+    #[tokio::test]
+    async fn oversize_join_body_is_rejected() {
+        let cloud = FakeCloud::with_state("stopped");
+        let body = format!("{{\"pad\":\"{}\"}}", "a".repeat(MAX_BODY_BYTES));
+
+        let response = join(&cloud, "us-east-1", &body).await;
+
+        assert_eq!(response.status, 413);
+        assert!(cloud.starts.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn status_rejects_invalid_world() {
+        let cloud = FakeCloud::with_state("running");
+
+        let response = status(&cloud, "us-east-1", "bad world").await;
+
+        assert_eq!(response.status, 400);
     }
 }
