@@ -579,9 +579,12 @@ fn pick_solid_target(
         if !blocks.get(&(x, y - 1, z)).is_some_and(|&b| b != 0) {
             continue;
         }
-        let dist = (x as f64 - player_pos.x).powi(2)
-            + (y as f64 - player_pos.y).powi(2)
-            + (z as f64 - player_pos.z).powi(2);
+        let dist = (x as f64 + 0.5 - player_pos.x).powi(2)
+            + (y as f64 + 0.5 - (player_pos.y + 0.9)).powi(2)
+            + (z as f64 + 0.5 - player_pos.z).powi(2);
+        if !(2.25..=20.25).contains(&dist) {
+            continue;
+        }
         if best.is_none_or(|(_, bd)| dist < bd) {
             best = Some(((x, y, z), dist));
         }
@@ -850,7 +853,10 @@ fn parse_health(mut metadata: &[u8]) -> Option<f32> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_health, read_frame};
+    use super::{parse_health, pick_solid_target, read_frame};
+    use pumpkin_util::math::position::BlockPos;
+    use pumpkin_util::math::vector3::Vector3;
+    use std::collections::HashMap;
     use std::io::Write;
     use std::net::{TcpListener, TcpStream};
     use std::thread;
@@ -884,6 +890,20 @@ mod tests {
         assert_eq!(
             parse_health(&[0, 0, 0, 9, 3, 0x40, 0x00, 0, 0, 0xFF]),
             Some(2.0)
+        );
+    }
+
+    #[test]
+    fn pick_solid_target_skips_blocks_inside_player_hitbox() {
+        let player_pos = Vector3::new(10.5, 64.0, 10.5);
+        let mut blocks = HashMap::new();
+        blocks.insert((10, 63, 10), 1);
+        blocks.insert((10, 64, 10), 1);
+        blocks.insert((12, 63, 10), 1);
+        blocks.insert((12, 64, 10), 1);
+        assert_eq!(
+            pick_solid_target(&blocks, player_pos),
+            Some(BlockPos::new(12, 64, 10))
         );
     }
 }
