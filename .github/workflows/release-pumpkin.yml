@@ -1,0 +1,91 @@
+name: Release Pumpkin (Ubuntu 22.04 x86_64)
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (defaults to v<PUMPKIN_TAG> from VERSION.lock)"
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          submodules: recursive
+
+      - name: Install Rust 1.97 and wasm32-wasip2 target
+        run: |
+          rustup toolchain install 1.97 --profile minimal
+          rustup default 1.97
+          rustup target add wasm32-wasip2
+
+      - name: Verify VERSION.lock commit parity
+        run: |
+          EXPECTED_COMMIT=$(grep '^PUMPKIN_COMMIT=' VERSION.lock | cut -d'=' -f2-)
+          ACTUAL_COMMIT=$(git -C pumpkin rev-parse HEAD)
+          if [ "$ACTUAL_COMMIT" != "$EXPECTED_COMMIT" ]; then
+            echo "pumpkin submodule HEAD ($ACTUAL_COMMIT) does not match VERSION.lock ($EXPECTED_COMMIT)" >&2
+            exit 1
+          fi
+
+      - name: Build Pumpkin server (Ubuntu 22.04 x86_64)
+        working-directory: pumpkin
+        env:
+          RUSTUP_TOOLCHAIN: "1.97"
+        run: cargo build --release -p pumpkin --features plugin-v0_2
+
+      - name: Build combat-plugin.wasm
+        env:
+          RUSTUP_TOOLCHAIN: "1.97"
+        run: cargo build --locked -p combat-plugin --target wasm32-wasip2 --release
+
+      - name: Package release artifacts
+        run: |
+          mkdir -p release-artifacts
+          cp pumpkin/target/release/pumpkin release-artifacts/pumpkin-ubuntu22.04-x86_64
+          cp target/wasm32-wasip2/release/combat_plugin.wasm release-artifacts/combat-plugin.wasm
+          (cd release-artifacts && sha256sum pumpkin-ubuntu22.04-x86_64 combat-plugin.wasm > sha256sums.txt)
+
+      - name: Determine release tag
+        id: tag
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          if [ "$REF_TYPE" = "tag" ]; then
+            TAG="$REF_NAME"
+          elif [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          else
+            PUMPKIN_TAG=$(grep '^PUMPKIN_TAG=' VERSION.lock | cut -d'=' -f2-)
+            TAG="v${PUMPKIN_TAG}"
+          fi
+          if ! [[ "$TAG" =~ ^v[0-9A-Za-z._+-]+$ ]]; then
+            echo "Invalid release tag format: $TAG" >&2
+            exit 1
+          fi
+          echo "value=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.tag.outputs.value }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-artifacts/* --clobber
+          else
+            gh release create "$TAG" release-artifacts/* \
+              --title "Pumpkin $TAG (Ubuntu 22.04 x86_64)" \
+              --notes "Automated build on Ubuntu 22.04 x86_64 matching VERSION.lock."
+          fi
